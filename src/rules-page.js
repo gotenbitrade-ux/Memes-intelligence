@@ -4,6 +4,7 @@
 import { config as c } from './config.js';
 
 export const CHANGELOG = [
+  ['2026-12-20', 'Saringan honeypot: ≥ 100 beli tapi jual < 5% dari beli (1 jam atau 24 jam) = koin dikeluarkan permanen. Top 10 holder < 3% = sebaran tidak wajar, gagal cek holder. Alasan: ABF (MC naik vertikal ke $4,7 juta, ±2.000 beli, nyaris 0 jual) lolos sebagai SEDANG.'],
   ['2026-12-20', 'Saringan "baru lulus lalu dibuang": sinyal hanya kalau MC ≥ $60K dan likuiditas ≥ $20K, dan koin sudah lulus ≥ 30 menit (dari 15). Label LEMAH tidak lagi tampil sebagai sinyal. Alasan: ZENITH, WORK, Z3R0, SOU, Vivarium bersinyal di MC ±$28–40K & likuiditas ±$10K lalu anjlok, padahal holdernya terlihat sehat; paper trade yang untung rata-rata MC > $800K & likuiditas > $70K.'],
   ['2026-12-20', 'Batas dev holdings dinaikkan dari 5% ke 8%. Alasan (pemilik): di meme coin orang membeli dalam jumlah supply, 1–2% per wallet itu lumrah; dev ≤ 5% masih wajar untuk distribusi/airdrop. Skor: dev ≤ 5% tetap dapat poin.'],
   ['2026-12-20', 'Label KUAT / SEDANG / LEMAH dari skor di belakang layar (porsi beli, rata-rata transaksi, likuiditas, volume, holder). Hanya KUAT yang dikirim ke Telegram. Alasan: sinyal sedikit tapi konsisten (target ±2 per hari).'],
@@ -27,6 +28,7 @@ export function rulesHtml() {
       'Alamat koin harus berakhiran <b>"pump"</b>. Saham tokenisasi (xStock) dan koin dari launchpad lain dibuang.',
       `Koin dipantau selama <b>${c.keepWatchingMs / 3600e3} jam sejak lulus</b>. Lebih dari itu dianggap koin lama: tidak dipantau dan tidak ditampilkan.`,
       'Koin yang ditandai <b>"Ini bot"</b> oleh pemilik web dikeluarkan permanen.',
+      `🍯 <b>Honeypot</b>: ≥ ${c.honeypot.minBuys} transaksi beli tapi transaksi jual < ${Math.round(c.honeypot.maxSellRatio * 100)}% dari beli (1 jam atau 24 jam) = orang bisa beli tapi tidak bisa jual. Dikeluarkan permanen otomatis.`,
     ]],
     ['2. Sumber data (semua gratis)', [
       '<b>PumpPortal</b> (websocket): kabar koin yang baru lulus.',
@@ -46,7 +48,7 @@ export function rulesHtml() {
     ]],
     ['3b. Cek holder sebelum sinyal (gratis, RPC Solana)', [
       'Dicek hanya untuk koin yang sudah lolos syarat di atas. Selama belum dicek, koin ditandai 🔎 dan <b>belum diberi sinyal</b>. Hasil cek berlaku ' + (c.holders.recheckMs / 60000) + ' menit.',
-      `10 holder teratas (tanpa pool PumpSwap) pegang ≤ <b>${c.holders.maxTop10Pct}%</b> supply.`,
+      `10 holder teratas (tanpa pool PumpSwap) pegang ≤ <b>${c.holders.maxTop10Pct}%</b> supply, tapi tidak kurang dari <b>${c.holders.minTop10Pct}%</b> (terlalu kecil = supply/holder tidak wajar).`,
       `Satu holder terbesar pegang ≤ <b>${c.holders.maxSingleHolderPct}%</b>.`,
       `Dev (pembuat koin) masih pegang ≤ <b>${c.holders.maxDevPct}%</b>, dan tidak ada ≥ 2 holder teratas yang diisi SOL oleh dev.`,
       `<b>Bundle</b>: kurang dari ${c.holders.maxBundle} holder teratas yang pertama kali beli di blok yang sama.`,

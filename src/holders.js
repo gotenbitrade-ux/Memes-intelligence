@@ -184,6 +184,7 @@ export function judgeHolders(h, cfg) {
   if (!h) return ['belum dicek'];
   if (h.unchecked) return [];
   if (h.top10Pct > cfg.maxTop10Pct) bad.push(`top 10 pegang ${h.top10Pct}%`);
+  if (cfg.minTop10Pct != null && h.holdersChecked >= 5 && h.top10Pct < cfg.minTop10Pct) bad.push(`sebaran holder tidak wajar (top 10 cuma ${h.top10Pct}%)`);
   if (h.maxHolderPct > cfg.maxSingleHolderPct) bad.push(`1 wallet pegang ${h.maxHolderPct}%`);
   if (h.devPct != null && h.devPct > cfg.maxDevPct) bad.push(`dev pegang ${h.devPct}%`);
   if (h.bundleSize >= cfg.maxBundle) bad.push(`${h.bundleSize} holder beli di blok yang sama (bundle)`);

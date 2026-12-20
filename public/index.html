@@ -230,7 +230,7 @@ try { pin = localStorage.getItem('paperPin') || ''; } catch {}
 
 const $ = (id) => document.getElementById(id);
 const label = { strong:'KUAT', candidate:'KANDIDAT', watching:'DIPANTAU', expired:'SELESAI', kuat:'KUAT', sedang:'SEDANG', lemah:'LEMAH' };
-const flagText = { sell:'📉 jual menang', dump:'⚠️ harga turun', trend1h:'🔥 tren 1 jam', fresh:'⏳ baru lulus, tunggu', late:'🚀 sudah terbang', checking:'🔎 cek holder…', holders:'🛑 holder bahaya', nocheck:'⚠️ holder belum dicek', small:'💤 MC/likuiditas masih kecil' };
+const flagText = { sell:'📉 jual menang', dump:'⚠️ harga turun', trend1h:'🔥 tren 1 jam', fresh:'⏳ baru lulus, tunggu', late:'🚀 sudah terbang', checking:'🔎 cek holder…', holders:'🛑 holder bahaya', nocheck:'⚠️ holder belum dicek', small:'💤 MC/likuiditas masih kecil', honeypot:'🍯 honeypot' };
 
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 const usd = (n) => { n = Number(n) || 0; const a = Math.abs(n); return a >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : a >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : n.toFixed(0); };

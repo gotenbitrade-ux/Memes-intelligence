@@ -163,7 +163,8 @@ export function openDb(path) {
     },
     signalLog() {
       return db.prepare(`SELECT s.*, c.status AS coin_status, c.created_at, c.market_cap_usd AS coin_mcap,
-          (s.mint IN (SELECT mint FROM blocked)) AS is_blocked
+          (s.mint IN (SELECT mint FROM blocked)) AS is_blocked,
+          (SELECT reason FROM blocked b WHERE b.mint = s.mint) AS block_reason
         FROM signal_log s LEFT JOIN coins c ON c.mint = s.mint ORDER BY s.signal_at DESC LIMIT 1000`).all();
     },
     // Tandai koin sebagai bot: tidak dipantau lagi dan disembunyikan dari web.

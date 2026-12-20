@@ -109,6 +109,13 @@ async function poll() {
         paper.setPrice(mint, snap.priceUsd, snap.marketCapUsd);
         const before = tracker.coins.get(mint)?.status;
         const c = tracker.onSnapshot(mint, snap);
+        if (c?.honeypot) {
+          // Honeypot dikeluarkan permanen, sinyal lamanya tercatat sebagai tidak berlaku
+          store.block(mint, c.symbol || snap.symbol || '', 'honeypot: banyak beli, hampir tidak ada yang bisa jual');
+          tracker.block(mint);
+          log(`[HONEYPOT] ${c.symbol || snap.symbol} ${mint} dikeluarkan`);
+          continue;
+        }
         if (c && c.signalAt) {
           const m = tracker.metrics(c);
           store.logSignal(m);

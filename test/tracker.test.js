@@ -148,3 +148,12 @@ test('koin MC/likuiditas kecil (baru lulus dipompa) tidak bersinyal', () => {
   t.onSnapshot('SMpump', { ...base, buys5m: 300, sells5m: 100, volume5mUsd: 14000, liquidityUsd: 30000, marketCapUsd: 90000, priceChange5m: 5 }, 2);
   assert.equal(t.coins.get('SMpump').status, 'strong');
 });
+
+test('honeypot: banyak beli, nyaris tidak ada jual = ditandai & tidak bersinyal', () => {
+  const t = createTracker({ ...config, minAgeMinForSignal: 0, minMcapForSignal: 0, minLiquidityForSignal: 0, holders: { enabled: false } });
+  t.onMigration({ mint: 'HPpump' }, 0);
+  const c = t.onSnapshot('HPpump', { ...base, buys5m: 300, sells5m: 2, volume5mUsd: 14000, buys24h: 2035, txns24h: 2048, priceChange5m: 5 }, 1);
+  assert.ok(c.honeypot);
+  assert.equal(c.status, 'watching');
+  assert.ok(c.flags.includes('honeypot'));
+});

@@ -127,6 +127,19 @@ export function createTracker(cfg) {
     const ageMin = (now - c.graduatedAt) / 60000;
     const tooFresh = cfg.minAgeMinForSignal != null && ageMin < cfg.minAgeMinForSignal;
     const tooLate = cfg.maxPc5mForSignal != null && s.priceChange5m != null && s.priceChange5m > cfg.maxPc5mForSignal;
+    // Honeypot: banyak beli, nyaris tidak ada jual (1 jam atau 24 jam)
+    const hp = cfg.honeypot;
+    if (hp) {
+      const sells24 = Math.max(0, (s.txns24h || 0) - (s.buys24h || 0));
+      const h1 = (s.buys1h || 0) >= hp.minBuys && (s.sells1h || 0) / s.buys1h < hp.maxSellRatio;
+      const h24 = (s.buys24h || 0) >= hp.minBuys && sells24 / s.buys24h < hp.maxSellRatio;
+      if (h1 || h24) c.honeypot = true;
+    }
+    if (c.honeypot) {
+      c.flags.push('honeypot');
+      c.status = 'watching';
+      return 'watching';
+    }
     const tooSmall = (cfg.minMcapForSignal && (s.marketCapUsd || 0) < cfg.minMcapForSignal) ||
       (cfg.minLiquidityForSignal && (s.liquidityUsd || 0) < cfg.minLiquidityForSignal);
     if (tooSmall) c.flags.push('small');

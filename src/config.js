@@ -27,6 +27,10 @@ export const config = {
   minAgeMinForSignal: 30, // koin yang baru lulus < 15 menit sering dipompa bot lalu dibuang: tunggu dulu
   maxPc5mForSignal: 40,
 
+  // Honeypot: banyak yang beli tapi hampir tidak ada yang bisa jual (mis. ABF: ±2.000 beli, ±0 jual,
+  // MC naik vertikal ke $4,7 juta). Koin seperti ini dikeluarkan permanen.
+  honeypot: { minBuys: 100, maxSellRatio: 0.05 },
+
   // Saringan "baru lulus lalu dibuang" (data 20 Des: ZENITH, WORK, Z3R0, SOU, Vivarium semua bersinyal di
   // MC ±$28–40K & likuiditas ±$10K lalu anjlok; yang untung rata-rata MC > $800K & likuiditas > $70K).
   // Koin harus sudah membuktikan ada permintaan sungguhan setelah lulus.
@@ -37,6 +41,7 @@ export const config = {
   // Koin yang belum dicek atau gagal cek tidak diberi sinyal. Matikan dengan HOLDER_CHECK=0.
   holders: {
     enabled: process.env.HOLDER_CHECK !== '0',
+    minTop10Pct: 3, // < 3% pada koin baru = supply/holder tidak wajar
     maxTop10Pct: 30, // 10 wallet terbesar (tanpa pool) pegang > 30% supply = bahaya
     maxSingleHolderPct: 10, // satu wallet pegang > 10%
     maxDevPct: 8, // dev masih pegang > 8% = bahaya (≤ 5% masih wajar untuk distribusi/airdrop, kata pemilik)

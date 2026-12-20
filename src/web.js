@@ -112,7 +112,7 @@ function signalsView() {
     const o = outcome(r);
     const tracked = r.created_at && now - r.created_at < config.keepWatchingMs && r.coin_status !== 'expired';
     let reason = '';
-    if (r.is_blocked) reason = 'ditandai bot';
+    if (r.is_blocked) reason = r.block_reason && r.block_reason.startsWith('honeypot') ? '🍯 honeypot (tidak bisa jual)' : 'ditandai bot';
     else if (r.best_tier === 'lemah') reason = 'label LEMAH (bukan sinyal)';
     else if (o === 'loss') reason = "anjlok ≥ 30% dari MC sinyal";
     else if (!tracked) reason = 'lewat 24 jam';
