@@ -12,9 +12,10 @@
 
 export function createTracker(cfg) {
   const coins = new Map(); // mint -> state
+  const blocked = new Set(); // mint yang ditandai bot oleh pemilik
 
   function add(mint, info = {}, now = Date.now()) {
-    if (!mint || coins.has(mint) || !isPumpFun(mint)) return null;
+    if (!mint || coins.has(mint) || blocked.has(mint) || !isPumpFun(mint)) return null;
     const c = {
       mint,
       name: info.name || '',
@@ -215,7 +216,13 @@ export function createTracker(cfg) {
     return [...coins.values()].map(metrics);
   }
 
-  return { coins, onMigration, onDiscover, restore, onSnapshot, evaluate, metrics, expire, trimToLimit, all };
+  // Keluarkan koin bot dan jangan pernah dipantau lagi
+  function block(mint) {
+    blocked.add(mint);
+    coins.delete(mint);
+  }
+
+  return { coins, blocked, block, onMigration, onDiscover, restore, onSnapshot, evaluate, metrics, expire, trimToLimit, all };
 }
 
 // Koin asli pump.fun alamatnya berakhiran "pump". Yang lain (saham xStock, launchpad lain) tidak dipantau.

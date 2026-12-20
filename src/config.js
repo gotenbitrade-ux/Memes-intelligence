@@ -45,6 +45,12 @@ export const config = {
   // Cek isi wallet smart money tiap sekian waktu (RPC publik Solana, gratis)
   smartScanMs: 2 * 60 * 1000,
 
+  // Koin yang ditandai bot oleh pemilik web: tidak dipantau & tidak ditampilkan.
+  // Tambah lewat tombol "Ini bot" di web; daftar ini hanya isian awal.
+  blockedSeed: [
+    { mint: '6FtgofvgAMYyAJvNn6M5R5rVqnnffHBhcsfCX2Sopump', symbol: 'DOGEMAS' },
+  ],
+
   maxActive: 3000,
   pollMs: 60 * 1000, // cek DexScreener tiap menit
   tickMs: 15 * 1000, // simpan ringkasan

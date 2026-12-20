@@ -274,6 +274,7 @@ function sheetHtml(c) {
       <div class="amt"><input id="amt" type="number" inputmode="decimal" min="1" step="1" value="${lastAmount}"><button class="btn buy" id="buyBtn">Beli</button></div>
       <div class="note">Harga diambil langsung dari DexScreener saat tombol ditekan · biaya + slippage 1,5% · uang virtual, bukan uang asli.</div>
     </div>
+    <button class="btn" id="blockBtn" style="width:100%;margin-top:12px;background:transparent;border:1px solid var(--line);color:var(--dim2)">🚫 Ini bot, keluarkan dari web</button>
     <div class="note">ATH dihitung dari cek tiap menit sejak koin lulus, jadi puncak sesaat di antara cek bisa terlewat.<br>Mint: ${esc(c.mint)}</div>`;
 }
 
@@ -286,6 +287,7 @@ function openSheet(mint) {
   requestAnimationFrame(() => $('sheet').classList.add('on'));
   $('amt').oninput = (e) => (lastAmount = Number(e.target.value) || lastAmount);
   $('sheet').querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => { $('amt').value = b.dataset.q; lastAmount = Number(b.dataset.q); }));
+  $('blockBtn').onclick = () => blockCoin(mint);
   $('buyBtn').onclick = (e) => {
     const amount = Number($('amt').value || 0);
     act(e.target, async () => {
@@ -294,6 +296,16 @@ function openSheet(mint) {
       closeSheet();
     });
   };
+}
+function blockCoin(mint) {
+  const c = coins.find((x) => x.mint === mint) || {};
+  if (!confirm(`Keluarkan ${c.symbol || 'koin ini'} dari web? Koin ini tidak akan dipantau dan tidak muncul lagi.`)) return;
+  act($('blockBtn'), async () => {
+    const r = await post('/api/block', { mint });
+    toast(`🚫 ${r.symbol || 'Koin'} dikeluarkan dari web`);
+    coins = coins.filter((x) => x.mint !== mint);
+    closeSheet();
+  });
 }
 function closeSheet() {
   sheetMint = null;

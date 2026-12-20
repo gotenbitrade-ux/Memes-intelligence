@@ -43,6 +43,14 @@ createServer(async (req, res) => {
         return res.end(html);
       }
     }
+    if (req.method === 'POST' && url.pathname === '/api/block') {
+      const body = await readJson(req);
+      if (PIN && body.pin !== PIN) return json(res, { error: 'PIN salah.' }, 403);
+      const coin = store.getCoin(String(body.mint || ''));
+      if (!coin) return json(res, { error: 'Koin tidak ditemukan.' }, 400);
+      store.block(coin.mint, coin.symbol, 'ditandai bot dari web');
+      return json(res, { ok: true, symbol: coin.symbol });
+    }
     if (req.method === 'POST' && url.pathname.startsWith('/api/smart/')) {
       const body = await readJson(req);
       if (PIN && body.pin !== PIN) return json(res, { error: 'PIN salah.' }, 403);

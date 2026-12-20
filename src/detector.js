@@ -19,6 +19,9 @@ const smart = createSmart(store.db);
 // Pulihkan koin yang masih dalam masa pantau (supaya restart tidak menghapus pantauan)
 // Buang koin yang bukan pump.fun (saham xStock, launchpad lain) yang sempat masuk
 store.db.exec("UPDATE coins SET status = 'expired' WHERE mint NOT LIKE '%pump' OR name LIKE '%xStock%'");
+// Koin yang ditandai bot
+for (const b of config.blockedSeed || []) store.block(b.mint, b.symbol, 'ditandai bot oleh pemilik');
+for (const m of store.blockedMints()) tracker.block(m);
 const restored = store.loadActive(Date.now() - config.keepWatchingMs);
 for (const row of restored) tracker.restore(row);
 
@@ -85,6 +88,8 @@ async function poll() {
   if (polling) return;
   polling = true;
   try {
+    // Ambil daftar bot terbaru (bisa ditambah dari web kapan saja)
+    for (const m of store.blockedMints()) if (!tracker.blocked.has(m)) tracker.block(m);
     // Koin yang dipantau + koin yang masih dipegang di paper trade (walau masa pantau habis)
     const mints = [...new Set([...tracker.coins.keys(), ...paper.openMints()])];
     if (mints.length) {

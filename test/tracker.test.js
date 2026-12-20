@@ -115,3 +115,12 @@ test('saham xStock & koin non-pump.fun tidak dipantau', () => {
   t.onSnapshot('SAHAMpump', { ...base, name: 'NVIDIA xStock', symbol: 'NVDAx' }, 1);
   assert.equal(t.coins.size, 0);
 });
+
+test('koin yang ditandai bot dikeluarkan & tidak bisa masuk lagi', () => {
+  const t = createTracker(config);
+  t.onMigration({ mint: 'BOTpump' }, 0);
+  t.block('BOTpump');
+  assert.equal(t.coins.size, 0);
+  assert.equal(t.onMigration({ mint: 'BOTpump' }, 1), null);
+  assert.equal(t.onDiscover({ mint: 'BOTpump' }, 2), null);
+});

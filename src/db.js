@@ -49,6 +49,12 @@ export function openDb(path) {
     CREATE TABLE IF NOT EXISTS coins (${COLUMNS.join(', ')});
     CREATE INDEX IF NOT EXISTS idx_coins_signal ON coins(signal_at);
     CREATE INDEX IF NOT EXISTS idx_coins_status ON coins(status);
+    CREATE TABLE IF NOT EXISTS blocked (
+      mint TEXT PRIMARY KEY,
+      symbol TEXT,
+      reason TEXT,
+      at INTEGER
+    );
     CREATE TABLE IF NOT EXISTS stats (
       ts INTEGER PRIMARY KEY,
       new_tokens INTEGER,
@@ -73,8 +79,19 @@ export function openDb(path) {
     'INSERT OR REPLACE INTO stats (ts, new_tokens, trades, active) VALUES (?, ?, ?, ?)'
   );
 
+  const blockStmt = db.prepare('INSERT OR IGNORE INTO blocked (mint, symbol, reason, at) VALUES (?, ?, ?, ?)');
+  const expireStmt = db.prepare("UPDATE coins SET status = 'expired' WHERE mint = ?");
+
   return {
     db,
+    // Tandai koin sebagai bot: tidak dipantau lagi dan disembunyikan dari web.
+    block(mint, symbol = '', reason = 'ditandai bot') {
+      blockStmt.run(mint, symbol, reason, Date.now());
+      expireStmt.run(mint);
+    },
+    blockedMints() {
+      return db.prepare('SELECT mint FROM blocked').all().map((r) => r.mint);
+    },
     saveCoin(m) {
       upsert.run({
         mint: m.mint,
@@ -125,7 +142,7 @@ export function openDb(path) {
     // view: signals (default) | live (sedang bersinyal) | all (semua yang dipantau)
     listCoins({ view = 'signals', limit = 100 } = {}) {
       // Koin yang sedang ditandai bot atau likuiditas tipis tidak ditampilkan sama sekali
-      const clean = "mint LIKE '%pump' AND (',' || COALESCE(flags, '') || ',') NOT LIKE '%,bot,%' AND (',' || COALESCE(flags, '') || ',') NOT LIKE '%,lowliq,%'";
+      const clean = "mint LIKE '%pump' AND mint NOT IN (SELECT mint FROM blocked) AND (',' || COALESCE(flags, '') || ',') NOT LIKE '%,bot,%' AND (',' || COALESCE(flags, '') || ',') NOT LIKE '%,lowliq,%'";
       const q = {
         signals: `SELECT * FROM coins WHERE signal_at IS NOT NULL AND ${clean} ORDER BY signal_at DESC LIMIT ?`,
         live: `SELECT * FROM coins WHERE status IN ('strong','candidate') AND ${clean} ORDER BY volume_5m_usd DESC LIMIT ?`,
