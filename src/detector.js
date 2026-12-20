@@ -101,6 +101,14 @@ async function poll() {
         paper.setPrice(mint, snap.priceUsd, snap.marketCapUsd);
         const before = tracker.coins.get(mint)?.status;
         const c = tracker.onSnapshot(mint, snap);
+        if (c && c.signalAt) {
+          const m = tracker.metrics(c);
+          store.logSignal(m);
+          store.trackSignal(m);
+        } else if (!c) {
+          // Koin sudah tidak dipantau tapi pernah bersinyal: hasilnya tetap diikuti 24 jam lagi
+          store.trackSignal({ mint, marketCapUsd: snap.marketCapUsd, status: '', imageUrl: snap.imageUrl, pairAddress: snap.pairAddress });
+        }
         if (c && c.status !== before && c.status !== 'watching') {
           const m = tracker.metrics(c);
           log(`[${m.status.toUpperCase()}] ${m.symbol} ${m.mint} buys5m=${m.buys5m} vol5m=$${m.volume5mUsd} avg=$${m.avgTrade5mUsd} mcap=$${m.marketCapUsd} flags=${m.flags.join('|')}`);

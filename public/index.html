@@ -121,6 +121,22 @@
   .tfs { display:flex; gap:6px; margin:6px 0 12px; }
   .tfs button { background:transparent; border:0; color:var(--dim); padding:5px 12px; border-radius:8px; font-weight:700; cursor:pointer; }
   .tfs button.on { background:var(--card2); color:var(--text); }
+
+  .sect { margin:22px 0 6px; }
+  .sect h3 { margin:0 0 4px; font-size:15px; } .sect h3 small { color:var(--dim); font-weight:600; }
+  .sect p { margin:0 0 8px; color:var(--dim2); font-size:12px; }
+  .row.dead { opacity:.85; } .row.dead .n { color:var(--dim); }
+  .tag.dead { color:var(--dim); border-color:var(--line); }
+  .evalbox { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:14px; }
+  .evalbox h4 { margin:14px 0 6px; font-size:13px; }
+  .estat { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; }
+  .estat div { background:var(--card2); border-radius:10px; padding:8px; } .estat b { display:block; font-size:16px; } .estat span { color:var(--dim); font-size:10px; }
+  .etab { width:100%; border-collapse:collapse; font-size:12px; } .etab th, .etab td { text-align:center; padding:5px 2px; border-bottom:1px solid var(--line); } .etab th { color:var(--dim); font-weight:600; }
+  .g { color:var(--green); } .r { color:var(--red); }
+  .eg { margin-bottom:10px; } .eg h4 { margin:8px 0 4px; color:var(--dim); font-weight:600; font-size:12px; }
+  .ei { display:grid; grid-template-columns:1fr 70px 40px 36px; gap:8px; align-items:center; font-size:12px; padding:3px 0; }
+  .ei small { color:var(--dim2); text-align:right; }
+  .eb { height:6px; background:var(--red-d); border-radius:4px; overflow:hidden; } .eb i { display:block; height:100%; background:var(--green); }
   /* Daftar koin gaya pump.fun */
   .grid.list { display:block; background:transparent; }
   .row { display:flex; gap:12px; padding:12px 2px; border-bottom:1px solid var(--line); cursor:pointer; align-items:center; }
@@ -135,7 +151,7 @@
   .rl1 .n { font-weight:800; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .tag { flex:0 0 auto; font-size:10px; font-weight:800; letter-spacing:.04em; padding:1px 6px; border-radius:6px; border:1.5px solid; }
   .tag.strong { color:var(--green); border-color:var(--green); } .tag.candidate { color:var(--yellow); border-color:var(--yellow); }
-  .rl2 { display:flex; align-items:center; gap:9px; color:var(--dim); font-size:13px; min-width:0; }
+  .rl2 { display:flex; align-items:center; gap:9px; color:var(--dim); font-size:13px; min-width:0; white-space:nowrap; overflow:hidden; }
   .rl2 .tk { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:90px; }
   .rl2 .ag { color:var(--green); white-space:nowrap; }
   .rl2 a { display:inline-flex; color:var(--text); }
@@ -306,6 +322,46 @@ function chartHtml(c) {
   if (!pair) return c.pair_url ? `<div class="chartbox"><iframe src="${esc(c.pair_url)}?embed=1&theme=dark&trades=0&info=0&chartTheme=dark&chartResolution=5" title="chart" loading="lazy"></iframe></div>` : '<div class="chartbox empty-chart">Chart belum tersedia (pool belum terbaca).</div>';
   return `<div class="chartbox"><iframe id="chartFrame" src="${esc(chartSrc(pair))}" title="chart" loading="lazy" allow="clipboard-write"></iframe></div>
     <div class="tfs" data-pair="${esc(pair)}">${['1m', '5m', '15m', '1h'].map((t) => `<button class="${t === chartTf ? 'on' : ''}" data-tf="${t}">${t}</button>`).join('')}</div>`;
+}
+
+/* ---------- Sinyal tidak berlaku & evaluasi ---------- */
+const outText = { win:'🟢 Berhasil', loss:'🔴 Gagal', open:'⚪ Belum jelas' };
+function invalidRow(r) {
+  const up = r.signal_mcap ? (r.peak_mcap / r.signal_mcap - 1) * 100 : null;
+  const dn = r.signal_mcap ? (r.low_mcap / r.signal_mcap - 1) * 100 : null;
+  const nowP = r.signal_mcap && r.last_mcap ? (r.last_mcap / r.signal_mcap - 1) * 100 : null;
+  const pp = r.paper ? `<span class="flag ${r.paper.pnl_usd >= 0 ? 'info' : ''}">💼 kamu beli · ${money(r.paper.pnl_usd)}</span>` : '';
+  return `<div class="row dead" data-dead="${esc(r.mint)}">
+    <div class="av">${avatar({ symbol:r.symbol, mint:r.mint, image_url:r.image_url })}</div>
+    <div class="rmid">
+      <div class="rl1"><span class="n">${esc(r.name || r.symbol) || '?'}</span><span class="tag dead">${esc(outText[r.outcome])}</span></div>
+      <div class="rl2"><span class="tk">${esc(r.symbol)}</span><span>${r.best_level === 'strong' ? 'KUAT' : 'KANDIDAT'}${r.trend1h ? ' 🔥' : ''} · ${hhmm(r.signal_at)} ${new Date(r.signal_at).toLocaleDateString('id-ID', { day:'2-digit', month:'short' })}</span></div>
+      <div class="rl3"><span>maks <b class="g">${(r.mult || 1).toFixed(1)}×</b></span><span>terdalam <b class="r">${pct(dn)}</b></span></div>
+      <div class="rflags"><span class="flag info">${esc(r.reason)}</span>${pp}${r.backfilled ? '<span class="flag info">data lama</span>' : ''}</div>
+    </div>
+    <div class="rr"><div>MC sinyal <b>$${su(r.signal_mcap)}</b></div><div>terakhir <b>$${su(r.last_mcap)}</b></div><div class="${cls(nowP)}">${pct(nowP)}</div></div>
+  </div>`;
+}
+function invalidBlock(list) {
+  if (!list.length) return '';
+  return `<div class="sect"><h3>🗂️ Sinyal tidak berlaku lagi <small>${list.length}</small></h3>
+    <p>Tidak dihapus, disimpan sebagai bahan evaluasi. Tidak berlaku karena turun ≥ 30% dari MC sinyal, lewat 24 jam, atau ditandai bot.</p></div>`
+    + list.map(invalidRow).join('');
+}
+function evalBlock(e) {
+  if (!e || !e.total) return '';
+  const wr = (x) => (x == null ? '-' : Math.round(x * 100) + '%');
+  const days = e.days.slice(0, 7).map((d) => `<tr><td>${d.day.slice(5)}</td><td>${d.n}</td><td class="g">${d.win}</td><td class="r">${d.loss}</td><td>${d.x2}</td><td>${d.x5}</td><td>${d.x10}</td></tr>`).join('');
+  const groups = e.groups.map((g) => `<div class="eg"><h4>${esc(g.title)}</h4>${g.items.sort((a, b) => b.winRate - a.winRate).map((i) => `
+      <div class="ei"><span>${esc(i.key)}</span><span class="eb"><i style="width:${Math.round(i.winRate * 100)}%"></i></span><b class="${i.winRate >= 0.5 ? 'g' : 'r'}">${wr(i.winRate)}</b><small>${i.win}/${i.n}</small></div>`).join('')}</div>`).join('');
+  return `<div class="sect evalbox"><h3>📊 Evaluasi sinyal</h3>
+    <p>🟢 Berhasil = naik ≥ ${e.winPct}% dari MC sinyal sebelum turun ${e.lossPct}%. 🔴 Gagal = turun ${e.lossPct}% duluan. Diperbarui tiap menit.</p>
+    <div class="estat"><div><b>${e.total}</b><span>sinyal</span></div><div><b class="g">${e.win}</b><span>berhasil</span></div><div><b class="r">${e.loss}</b><span>gagal</span></div><div><b>${wr(e.winRate)}</b><span>tingkat berhasil</span></div><div><b>${e.x2}</b><span>pernah 2×</span></div><div><b>${e.x5}</b><span>pernah 5×</span></div><div><b>${e.x10}</b><span>pernah 10×</span></div></div>
+    <h4>Per hari (WIB)</h4>
+    <table class="etab"><tr><th>Tgl</th><th>Sinyal</th><th>🟢</th><th>🔴</th><th>2×</th><th>5×</th><th>10×</th></tr>${days}</table>
+    <h4>Ciri sinyal yang sering berhasil / gagal</h4>
+    ${e.done < 20 ? '<p>Data masih sedikit (' + e.done + ' sinyal selesai). Kesimpulan baru bisa dipercaya setelah puluhan sinyal.</p>' : ''}
+    ${groups}</div>`;
 }
 
 function sheetHtml(c) {
@@ -488,6 +544,15 @@ async function load() {
     if (view === 'smart') return await loadSmart();
     $('port').innerHTML = '';
     $('rules').textContent = RULES;
+    if (view === 'signals') {
+      const [sum, d] = await Promise.all([fetch('/api/summary').then((r) => r.json()), fetch('/api/signals').then((r) => r.json())]);
+      header(sum);
+      coins = d.valid;
+      $('grid').classList.add('list');
+      $('grid').innerHTML = (d.valid.length ? d.valid.map(coinCard).join('') : '<div class="empty">🔍 Belum ada sinyal yang masih berlaku.</div>')
+        + invalidBlock(d.invalid) + evalBlock(d.eval);
+      return;
+    }
     const [sum, list] = await Promise.all([
       fetch('/api/summary').then((r) => r.json()),
       fetch('/api/coins?limit=200&view=' + view).then((r) => r.json()),
@@ -519,6 +584,8 @@ $('grid').addEventListener('click', (e) => {
     return;
   }
   if (e.target.closest('a')) return;
+  const dead = e.target.closest('[data-dead]');
+  if (dead) { window.open('https://pump.fun/coin/' + dead.dataset.dead, '_blank'); return; }
   const moreBtn = e.target.closest('[data-more]');
   if (moreBtn) {
     if (coins.some((x) => x.mint === moreBtn.dataset.more)) openSheet(moreBtn.dataset.more);

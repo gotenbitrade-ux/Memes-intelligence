@@ -7,6 +7,7 @@ import { openDb } from './db.js';
 import { createPaper } from './paper.js';
 import { fetchSnapshots } from './dexscreener.js';
 import { createSmart, resolveWallet } from './smart.js';
+import { outcome, summarize, maxMult } from './evaluate.js';
 
 const store = openDb(config.dbPath);
 const paper = createPaper(store.db, config.paper);
@@ -35,6 +36,7 @@ createServer(async (req, res) => {
         const limit = Math.min(Number(url.searchParams.get('limit') || 100), 500);
         return json(res, smart.attach(store.listCoins({ view, limit, maxAgeMs: config.keepWatchingMs })));
       }
+      if (url.pathname === '/api/signals') return json(res, signalsView());
       if (url.pathname === '/api/summary') return json(res, { ...store.summary(), version: VERSION });
       if (url.pathname === '/api/smart') return json(res, smart.list());
       if (url.pathname === '/api/paper') return json(res, { summary: paper.summary(), positions: paper.list(), pin: !!PIN });
@@ -88,6 +90,37 @@ createServer(async (req, res) => {
     json(res, { error: String(e?.message || e) }, 400);
   }
 }).listen(config.port, () => console.log(`web on http://localhost:${config.port}`));
+
+// Riwayat sinyal: yang masih berlaku di atas, yang sudah tidak berlaku (gagal / kedaluwarsa / bot)
+// dipisah di bawah dan tetap disimpan sebagai bahan evaluasi.
+function signalsView() {
+  const now = Date.now();
+  const paperByMint = new Map();
+  for (const p of paper.list()) {
+    const g = paperByMint.get(p.mint) || { size_usd: 0, pnl_usd: 0, open: false };
+    g.size_usd += p.size_usd;
+    g.pnl_usd += p.pnl_usd;
+    g.open = g.open || p.status === 'open';
+    paperByMint.set(p.mint, g);
+  }
+  const rows = store.signalLog().map((r) => {
+    const o = outcome(r);
+    const tracked = r.created_at && now - r.created_at < config.keepWatchingMs && r.coin_status !== 'expired';
+    let reason = '';
+    if (r.is_blocked) reason = 'ditandai bot';
+    else if (o === 'loss') reason = "anjlok ≥ 30% dari MC sinyal";
+    else if (!tracked) reason = 'lewat 24 jam';
+    return { ...r, outcome: o, mult: maxMult(r), invalid: !!reason, reason, paper: paperByMint.get(r.mint) || null };
+  });
+  const validMints = new Set(rows.filter((r) => !r.invalid).map((r) => r.mint));
+  const valid = smart.attach(store.listCoins({ view: 'signals', limit: 300, maxAgeMs: config.keepWatchingMs }))
+    .filter((c) => validMints.has(c.mint) || !rows.some((r) => r.mint === c.mint));
+  return {
+    valid,
+    invalid: rows.filter((r) => r.invalid),
+    eval: summarize(rows.filter((r) => !r.is_blocked)),
+  };
+}
 
 function json(res, data, status = 200) {
   res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });

@@ -63,6 +63,17 @@ export function openDb(path) {
       reason TEXT,
       at INTEGER
     );
+    -- Catatan sinyal untuk evaluasi: tidak pernah dihapus
+    CREATE TABLE IF NOT EXISTS signal_log (
+      mint TEXT PRIMARY KEY,
+      symbol TEXT, name TEXT, image_url TEXT, pair_url TEXT, pair_address TEXT,
+      level TEXT, best_level TEXT, trend1h INTEGER, source TEXT,
+      signal_at INTEGER, signal_mcap REAL, age_min REAL,
+      buys5m INTEGER, sells5m INTEGER, avg_trade REAL, liquidity REAL,
+      vol5m REAL, vol1h REAL, pc5m REAL, pc1h REAL,
+      peak_mcap REAL, peak_at INTEGER, low_mcap REAL, low_at INTEGER,
+      last_mcap REAL, last_at INTEGER, backfilled INTEGER DEFAULT 0
+    );
     CREATE TABLE IF NOT EXISTS stats (
       ts INTEGER PRIMARY KEY,
       new_tokens INTEGER,
@@ -90,8 +101,58 @@ export function openDb(path) {
   const blockStmt = db.prepare('INSERT OR IGNORE INTO blocked (mint, symbol, reason, at) VALUES (?, ?, ?, ?)');
   const expireStmt = db.prepare("UPDATE coins SET status = 'expired' WHERE mint = ?");
 
+  const sigInsert = db.prepare(`INSERT OR IGNORE INTO signal_log (mint, symbol, name, image_url, pair_url, pair_address,
+    level, best_level, trend1h, source, signal_at, signal_mcap, age_min, buys5m, sells5m, avg_trade, liquidity,
+    vol5m, vol1h, pc5m, pc1h, peak_mcap, peak_at, low_mcap, low_at, last_mcap, last_at)
+    VALUES (:mint, :symbol, :name, :image_url, :pair_url, :pair_address, :level, :level, :trend1h, :source, :signal_at,
+    :signal_mcap, :age_min, :buys5m, :sells5m, :avg_trade, :liquidity, :vol5m, :vol1h, :pc5m, :pc1h,
+    :signal_mcap, :signal_at, :signal_mcap, :signal_at, :signal_mcap, :signal_at)`);
+  const sigTrack = db.prepare(`UPDATE signal_log SET
+    peak_at = CASE WHEN :mcap > peak_mcap THEN :now ELSE peak_at END,
+    peak_mcap = MAX(peak_mcap, :mcap),
+    low_at = CASE WHEN :mcap < low_mcap THEN :now ELSE low_at END,
+    low_mcap = MIN(low_mcap, :mcap),
+    last_mcap = :mcap, last_at = :now,
+    best_level = CASE WHEN :level = 'strong' THEN 'strong' ELSE best_level END,
+    image_url = COALESCE(NULLIF(:image_url, ''), image_url),
+    pair_address = COALESCE(NULLIF(:pair_address, ''), pair_address)
+    WHERE mint = :mint`);
+
+  // Sinyal lama (sebelum ada catatan ini) disalin sekali dari tabel koin, ciri-cirinya tidak diketahui
+  db.exec(`INSERT OR IGNORE INTO signal_log (mint, symbol, name, image_url, pair_url, pair_address, level, best_level,
+      signal_at, signal_mcap, peak_mcap, peak_at, low_mcap, low_at, last_mcap, last_at, backfilled)
+    SELECT mint, symbol, name, image_url, pair_url, pair_address, signal_level, signal_level, signal_at, signal_market_cap_usd,
+      MAX(signal_market_cap_usd, market_cap_usd), updated_at, MIN(signal_market_cap_usd, market_cap_usd), updated_at,
+      market_cap_usd, updated_at, 1
+    FROM coins WHERE signal_at IS NOT NULL AND signal_market_cap_usd > 0`);
+
   return {
     db,
+    // Catat sinyal baru beserta ciri-cirinya saat itu
+    logSignal(m, now = Date.now()) {
+      if (!m.signalAt || !(m.signalMcap > 0)) return;
+      const t = (m.buys5m || 0) + (m.sells5m || 0);
+      sigInsert.run({
+        mint: m.mint, symbol: m.symbol || '', name: m.name || '', image_url: m.imageUrl || '',
+        pair_url: m.pairUrl || '', pair_address: m.pairAddress || '',
+        level: m.signalLevel || m.status, trend1h: (m.flags || []).includes('trend1h') ? 1 : 0,
+        source: m.source || 'migration', signal_at: m.signalAt, signal_mcap: m.signalMcap,
+        age_min: m.graduatedAt ? (m.signalAt - m.graduatedAt) / 60000 : null,
+        buys5m: m.buys5m || 0, sells5m: m.sells5m || 0, avg_trade: t ? (m.volume5mUsd || 0) / t : 0,
+        liquidity: m.liquidityUsd || 0, vol5m: m.volume5mUsd || 0, vol1h: m.volume1hUsd || 0,
+        pc5m: m.priceChange5m ?? null, pc1h: m.priceChange1h ?? null,
+      });
+    },
+    // Ikuti hasil sinyal tiap cek harga
+    trackSignal(m, now = Date.now()) {
+      if (!(m.marketCapUsd > 0)) return;
+      sigTrack.run({ mint: m.mint, mcap: m.marketCapUsd, now, level: m.status, image_url: m.imageUrl || '', pair_address: m.pairAddress || '' });
+    },
+    signalLog() {
+      return db.prepare(`SELECT s.*, c.status AS coin_status, c.created_at, c.market_cap_usd AS coin_mcap,
+          (s.mint IN (SELECT mint FROM blocked)) AS is_blocked
+        FROM signal_log s LEFT JOIN coins c ON c.mint = s.mint ORDER BY s.signal_at DESC LIMIT 1000`).all();
+    },
     // Tandai koin sebagai bot: tidak dipantau lagi dan disembunyikan dari web.
     block(mint, symbol = '', reason = 'ditandai bot') {
       blockStmt.run(mint, symbol, reason, Date.now());
