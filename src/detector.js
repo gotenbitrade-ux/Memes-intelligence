@@ -115,7 +115,7 @@ async function smartScan() {
   try {
     const watched = [...new Set([...tracker.coins.keys(), ...paper.openMints()])];
     const r = await smart.scan(watched, { log });
-    if (r.wallets) log(`smart: wallets=${r.wallets} hits=${r.hits}`);
+    if (r.wallets) log(`smart: selesai, wallets=${r.wallets} cocok=${r.hits}`);
   } catch (e) {
     log('smart error', e?.message || e);
   } finally {

@@ -371,7 +371,7 @@ async function loadSmart() {
   $('grid').innerHTML = list.length ? list.map((w) => `<div class="card">
       <div class="head">${initials({ symbol: w.username || w.address, mint: w.address })}
         <div class="who"><div class="sym">${esc(w.username || 'tanpa nama')}</div><div class="wal">${esc(w.address)}</div>
-        <div class="mc">Pegang <b>${w.holding_count}</b> koin yang dipantau</div></div></div>
+        <div class="mc">Pegang <b>${w.holding_count}</b> koin yang dipantau${w.token_count != null ? ` · total ${w.token_count} token di wallet` : ''}</div></div></div>
       <div class="foot"><span>${w.last_checked ? 'dicek ' + age(w.last_checked) + ' lalu' : 'belum dicek'}${w.last_error ? ' · <span class="down">' + esc(w.last_error) + '</span>' : ''}</span>
         <span><a href="https://pump.fun/profile/${esc(w.address)}" target="_blank" rel="noopener">profil</a> · <a href="#" data-rm="${esc(w.address)}">hapus</a></span></div>
     </div>`).join('') : '<div class="empty">🧠 Belum ada smart money. Tempel link profil pump.fun di atas.</div>';

@@ -25,6 +25,8 @@ export function createSmart(db) {
     );
     CREATE INDEX IF NOT EXISTS idx_smart_mint ON smart_holdings(mint);
   `);
+  const cols = new Set(db.prepare("SELECT name FROM pragma_table_info('smart_wallets')").all().map((r) => r.name));
+  if (!cols.has('token_count')) db.exec('ALTER TABLE smart_wallets ADD COLUMN token_count INTEGER');
   const q = {
     add: db.prepare('INSERT INTO smart_wallets (address, username, added_at) VALUES (?, ?, ?) ON CONFLICT(address) DO UPDATE SET username = excluded.username'),
     remove: db.prepare('DELETE FROM smart_wallets WHERE address = ?'),
@@ -32,7 +34,7 @@ export function createSmart(db) {
     list: db.prepare(`SELECT w.*, (SELECT COUNT(*) FROM smart_holdings h WHERE h.wallet = w.address AND h.holding = 1) AS holding_count
       FROM smart_wallets w ORDER BY w.added_at DESC`),
     wallets: db.prepare('SELECT address, username FROM smart_wallets ORDER BY COALESCE(last_checked, 0) ASC'),
-    checked: db.prepare('UPDATE smart_wallets SET last_checked = ?, last_error = ? WHERE address = ?'),
+    checked: db.prepare('UPDATE smart_wallets SET last_checked = ?, last_error = ?, token_count = COALESCE(?, token_count) WHERE address = ?'),
     upsertH: db.prepare(`INSERT INTO smart_holdings (wallet, mint, first_seen, last_seen, amount, holding) VALUES (?, ?, ?, ?, ?, 1)
       ON CONFLICT(wallet, mint) DO UPDATE SET last_seen = excluded.last_seen, amount = excluded.amount, holding = 1`),
     heldBy: db.prepare('SELECT mint FROM smart_holdings WHERE wallet = ? AND holding = 1'),
@@ -69,9 +71,11 @@ export function createSmart(db) {
     const watched = new Set(watchedMints);
     const wallets = q.wallets.all();
     let hits = 0;
+    if (wallets.length) log(`smart: mulai cek ${wallets.length} wallet, ${watched.size} koin dipantau`);
     for (const w of wallets) {
       try {
         const held = await holdings(w.address);
+        const before = hits;
         const now = Date.now();
         for (const [mint, amount] of held) {
           if (!watched.has(mint) || !(amount > 0)) continue;
@@ -82,9 +86,10 @@ export function createSmart(db) {
         for (const { mint } of q.heldBy.all(w.address)) {
           if (!(held.get(mint) > 0)) q.exit.run(now, w.address, mint);
         }
-        q.checked.run(now, null, w.address);
+        q.checked.run(now, null, held.size, w.address);
+        log(`smart: ${w.username || w.address.slice(0, 6)} pegang ${held.size} token, ${hits - before} cocok`);
       } catch (e) {
-        q.checked.run(Date.now(), String(e?.message || e).slice(0, 200), w.address);
+        q.checked.run(Date.now(), String(e?.message || e).slice(0, 200), null, w.address);
         log(`smart: ${w.username || w.address} error ${e?.message || e}`);
       }
       if (gapMs) await new Promise((r) => setTimeout(r, gapMs));
@@ -101,6 +106,8 @@ export async function holdings(owner, fetchImpl = fetch) {
   for (const programId of TOKEN_PROGRAMS) {
     const res = await fetchImpl(RPC, {
       method: 'POST',
+      // Jangan menunggu selamanya: kalau RPC macet, lanjut ke putaran berikutnya
+      signal: AbortSignal.timeout(20000),
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         jsonrpc: '2.0', id: 1, method: 'getTokenAccountsByOwner',
@@ -108,6 +115,7 @@ export async function holdings(owner, fetchImpl = fetch) {
       }),
     });
     if (res.status === 429) throw new Error('RPC sibuk (429), dicoba lagi putaran berikutnya');
+    if (!res.ok) throw new Error(`RPC menolak (${res.status})`);
     const data = await res.json();
     if (data.error) throw new Error(data.error.message || 'RPC error');
     for (const acc of data.result?.value || []) {
