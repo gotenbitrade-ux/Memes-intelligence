@@ -158,6 +158,8 @@ export function createTracker(cfg) {
       if (!c.holders) {
         c.flags.push('checking');
         level = 'watching';
+      } else if (c.holders.unchecked) {
+        c.flags.push('nocheck'); // RPC gagal: sinyal tetap jalan, dengan tanda peringatan
       } else {
         const bad = judgeHolders(c.holders, hc);
         if (bad.length) {

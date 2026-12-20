@@ -181,6 +181,7 @@ export async function checkHolders(mint, pairAddress, { rpc = makeRpc(), now = D
 export function judgeHolders(h, cfg) {
   const bad = [];
   if (!h) return ['belum dicek'];
+  if (h.unchecked) return [];
   if (h.top10Pct > cfg.maxTop10Pct) bad.push(`top 10 pegang ${h.top10Pct}%`);
   if (h.maxHolderPct > cfg.maxSingleHolderPct) bad.push(`1 wallet pegang ${h.maxHolderPct}%`);
   if (h.devPct != null && h.devPct > cfg.maxDevPct) bad.push(`dev pegang ${h.devPct}%`);

@@ -48,6 +48,7 @@ export function rulesHtml() {
       `<b>Bundle</b>: kurang dari ${c.holders.maxBundle} holder teratas yang pertama kali beli di blok yang sama.`,
       `<b>Sumber SOL sama</b> (versi gratis bubble map): kurang dari ${c.holders.maxCluster} holder teratas yang diisi dari wallet yang sama.`,
       `<b>Wallet baru</b>: kurang dari ${c.holders.maxFreshWallets} dari 10 holder teratas yang wallet-nya baru (< 24 jam).`,
+      c.holders.strict ? 'Mode <b>ketat</b>: koin yang gagal dicek tidak diberi sinyal.' : 'Mode <b>longgar</b> (belum ada RPC sendiri): kalau cek gagal 2x karena RPC publik menolak, sinyal tetap muncul dengan tanda ⚠️ holder belum dicek.',
       'Batasan: wallet yang sangat ramai (> 1.000 transaksi) tidak bisa dilacak sumbernya; RPC publik kadang sibuk sehingga cek tertunda.',
     ]],
     ['4. Tingkat sinyal', [

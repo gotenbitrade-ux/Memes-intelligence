@@ -38,6 +38,10 @@ export const config = {
     maxCluster: 3, // >= 3 holder teratas diisi SOL dari wallet yang sama = satu orang
     maxFreshWallets: 6, // >= 6 dari 10 holder teratas wallet baru (< 24 jam)
     recheckMs: 10 * 60 * 1000, // hasil cek berlaku 10 menit
+    // Ketat = koin yang gagal dicek (RPC sibuk) tidak diberi sinyal. Otomatis ketat kalau ada RPC sendiri
+    // (HOLDER_RPC / SOLANA_RPC, mis. Helius gratis). Tanpa itu, RPC publik sering menolak, jadi sinyal tetap
+    // muncul dengan tanda "⚠️ holder belum dicek".
+    strict: !!(process.env.HOLDER_RPC || process.env.SOLANA_RPC),
   },
 
   // Jalur kedua: tren 1 jam yang kuat dan stabil (koin trending yang ramai terus,

@@ -71,3 +71,14 @@ test('sinyal ditahan sampai holder dicek, lalu dibatalkan kalau holder jelek', (
   assert.equal(c.status, 'watching');
   assert.ok(c.flags.includes('holders'));
 });
+
+test('holder gagal dicek (mode longgar) = sinyal jalan dengan tanda peringatan', () => {
+  const t = createTracker({ ...config, minAgeMinForSignal: 0 });
+  const snap = { buys5m: 120, sells5m: 30, volume5mUsd: 15000, liquidityUsd: 30000, priceChange5m: 5, marketCapUsd: 80000 };
+  t.onMigration({ mint: 'Upump' }, 0);
+  const c = t.coins.get('Upump');
+  c.holders = { at: 1, unchecked: true };
+  t.onSnapshot('Upump', snap, 2);
+  assert.equal(c.status, 'strong');
+  assert.ok(c.flags.includes('nocheck'));
+});

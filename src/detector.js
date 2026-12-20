@@ -140,11 +140,19 @@ async function holderWorker() {
     const pair = c.snap?.pairAddress || '';
     const h = await checkHolders(c.mint, pair, { rpc: holderRpc });
     c.holders = h;
+    c.holderFails = 0;
     log(`holders ${c.symbol} top10=${h.top10Pct}% max=${h.maxHolderPct}% dev=${h.devPct}% bundle=${h.bundleSize} cluster=${h.clusterSize} devFunded=${h.devFunded} fresh=${h.freshWallets}/${h.holdersChecked}`);
     if (c.snap) tracker.onSnapshot(c.mint, c.snap);
   } catch (e) {
     log('holders error', c.symbol, e?.message || e);
+    c.holderFails = (c.holderFails || 0) + 1;
     c.holderRetryAt = Date.now() + 60000;
+    // Mode longgar: setelah 2x gagal, sinyal boleh jalan dengan tanda "holder belum dicek"
+    if (!config.holders.strict && c.holderFails >= 2 && !c.holders) {
+      c.holders = { at: Date.now(), unchecked: true, error: String(e?.message || e).slice(0, 120) };
+      c.holderFails = 0;
+      if (c.snap) tracker.onSnapshot(c.mint, c.snap);
+    }
   } finally {
     checkingHolders = false;
   }
