@@ -1,40 +1,29 @@
 // Semua angka patokan ada di sini, biar gampang disetel nanti.
 // Angka ini titik awal (tebakan), bukan rumus pasti. Setel ulang setelah data numpuk.
 //
-// Versi GRATIS:
-// - Koin baru & koin lulus: PumpPortal websocket (subscribeNewToken, subscribeMigration), gratis.
-// - Aktivitas (beli/jual, volume, harga): DexScreener API, gratis, dicek tiap menit.
+// Versi GRATIS, fokus koin yang SUDAH LULUS ke PumpSwap:
+// - Koin lulus: PumpPortal websocket subscribeMigration (gratis).
+// - Aktivitas: DexScreener API (gratis), dicek tiap menit.
 
 export const config = {
   wsUrl: process.env.PUMPPORTAL_WS || 'wss://pumpportal.fun/api/data',
-
-  // Lokasi database SQLite
   dbPath: process.env.DB_PATH || './data/meme.db',
-
-  // Port web (etalase)
   port: Number(process.env.PORT || 3000),
 
-  // Jendela penilaian pertama sejak koin dibuat
-  windowMs: 5 * 60 * 1000, // 5 menit
+  // Patokan sinyal (semua dalam jendela 5 menit terakhir DexScreener)
+  candidate: { buys5m: 30, volume5mUsd: 3000 },
+  strong: { buys5m: 80, volume5mUsd: 10000 },
 
-  // Patokan jumlah TRANSAKSI BELI dalam 5 menit (DexScreener tidak memberi jumlah wallet unik)
-  minBuysDrop: 20, // di bawah ini: sepi, buang
-  candidateBuys: 50, // kandidat trending
-  strongBuys: 100, // kandidat kuat
+  // Saringan anti-palsu
+  minBuyRatio: 0.55, // transaksi beli minimal 55% dari total
+  minAvgTradeUsd: 25, // rata-rata per transaksi di bawah ini = kemungkinan bot
+  minLiquidityUsd: 10000, // likuiditas pool minimal
+  dumpPct: -20, // harga 5 menit turun segini atau lebih = tanda waspada
 
-  // Syarat tambahan
-  minBuyRatio: 0.55, // porsi beli dari total transaksi 5 menit
-  minVolume5mUsd: 1000, // volume 5 menit minimal (USD), supaya bukan cuma transaksi debu
+  // Koin lulus dipantau selama sekian lama setelah lulus
+  keepWatchingMs: 24 * 60 * 60 * 1000, // 24 jam
 
-  // Koin yang lolos tetap dipantau sampai sekian lama, lalu dilepas
-  keepWatchingMs: 60 * 60 * 1000, // 1 jam
-
-  // Batas aman jumlah koin yang dipantau bersamaan
   maxActive: 3000,
-
-  // Seberapa sering mengecek DexScreener
-  pollMs: 60 * 1000,
-
-  // Seberapa sering menilai & menyimpan ringkasan
-  tickMs: 15 * 1000,
+  pollMs: 60 * 1000, // cek DexScreener tiap menit
+  tickMs: 15 * 1000, // simpan ringkasan
 };

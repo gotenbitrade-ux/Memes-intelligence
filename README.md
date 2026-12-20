@@ -1,36 +1,42 @@
 # MEME INTELLIGENCE
 Detect before trend.
 
-Mendeteksi koin pump.fun yang **sedang diborong** di menit-menit awal, pakai data real-time dari [PumpPortal](https://pumpportal.fun) (websocket gratis).
+Mendeteksi koin pump.fun yang **sudah lulus ke PumpSwap** dan **sedang diborong**, pakai data gratis dari [PumpPortal](https://pumpportal.fun) dan [DexScreener](https://dexscreener.com).
 
-## Cara kerja (versi gratis)
+## Cara kerja (versi gratis, fokus koin yang sudah lulus)
 
-Semua sumber data gratis, tanpa API key:
-- **PumpPortal** websocket: `subscribeNewToken` (koin baru) dan `subscribeMigration` (koin lulus ke DEX).
-- **DexScreener** API: tiap menit cek aktivitas koin yang dipantau (30 koin per panggilan).
+Koin yang baru lahir di pump.fun **tidak** dipantau: terlalu banyak yang palsu (bot bikin ramai, lalu dibuang).
+Yang dipantau hanya koin yang sudah **lulus dari bonding curve ke PumpSwap**.
 
-Dua bagian:
+Sumber data gratis, tanpa API key:
+- **PumpPortal** websocket `subscribeMigration`: kabar koin yang lulus.
+- **DexScreener** API: tiap menit cek aktivitas semua koin lulus (30 koin per panggilan), selama 24 jam setelah lulus.
 
-1. **Mesin** (`src/detector.js`), nyala terus 24 jam di server:
-   - Tiap koin baru masuk daftar pantau.
-   - Tiap menit, ambil dari DexScreener: jumlah beli/jual 5 menit & 1 jam, volume, perubahan harga, market cap.
-   - Setelah **5 menit**, koin dinilai:
-     | Transaksi beli (5 menit) | Status |
-     |---|---|
-     | < 20 | sepi → dibuang |
-     | ≥ 50 | **kandidat** |
-     | ≥ 100 | **kandidat kuat** |
-     Syarat tambahan: beli ≥ 55% dari transaksi 5 menit, dan volume 5 menit ≥ $1.000.
-   - Koin yang lolos tetap dipantau 1 jam, lalu dilepas.
-   - Hasil disimpan ke SQLite.
-2. **Etalase** (`src/web.js` + `public/index.html`): baca database, tampilkan tabel, refresh tiap 10 detik.
+Tiap cek, koin dinilai ulang (jendela 5 menit terakhir):
+
+| Status | Syarat |
+|---|---|
+| **Kandidat** | ≥ 30 transaksi beli dan volume ≥ $3K |
+| **Kandidat kuat** | ≥ 80 transaksi beli dan volume ≥ $10K |
+
+Syarat wajib untuk keduanya (saringan anti-palsu):
+- transaksi beli ≥ 55% dari total,
+- rata-rata per transaksi ≥ $25 (ribuan transaksi receh = bot),
+- likuiditas pool ≥ $10K,
+- harga 5 menit naik.
+
+Tanda waspada: kemungkinan bot, jual menang, harga turun ≥ 20% dalam 5 menit, likuiditas tipis.
+
+Sinyal pertama dicatat (jam dan market cap). Klik baris koin untuk melihat ATH market cap sejak lulus, hasil sejak sinyal, dan kenaikan maksimal setelah sinyal.
+
+Pantauan disimpan di SQLite dan dipulihkan otomatis setelah server restart.
 
 Batasan versi gratis:
-- DexScreener memberi jumlah **transaksi**, bukan jumlah **wallet unik**. Bot bisa menggelembungkan angka ini.
-- Data telat kira-kira 1–2 menit, dan koin yang belum diindeks DexScreener dianggap sepi.
-- Langganan transaksi real-time PumpPortal (`subscribeTokenTrade`) butuh API key berbayar (0.01 SOL / 10.000 pesan), jadi tidak dipakai.
+- DexScreener memberi jumlah **transaksi**, bukan wallet unik, dan tidak memisah volume beli/jual.
+- Data telat kira-kira 1–2 menit.
+- Koin yang lulus sebelum mesin menyala tidak ikut terpantau.
 
-Semua angka patokan ada di `src/config.js`. Kolom `first_buys_5m` menyimpan angka di menit ke-5, untuk bahan setel ulang patokan.
+Semua angka patokan ada di `src/config.js`.
 
 ## Menjalankan
 

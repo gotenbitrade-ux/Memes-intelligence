@@ -1,7 +1,7 @@
-// MESIN: nyala terus di server. Versi GRATIS.
-// 1. Dengerin PumpPortal (gratis): koin baru + koin yang lulus.
-// 2. Tiap menit, cek aktivitas semua koin yang dipantau lewat DexScreener (gratis).
-// 3. Di menit ke-5, nilai: sepi / kandidat / kandidat kuat. Simpan ke database.
+// MESIN: nyala terus di server. Versi GRATIS, fokus koin yang SUDAH LULUS ke PumpSwap.
+// 1. Dengerin PumpPortal (gratis): koin yang lulus dari bonding curve.
+// 2. Tiap menit, cek aktivitas semua koin lulus lewat DexScreener (gratis), selama 24 jam.
+// 3. Tiap cek, nilai ulang: kandidat kuat / kandidat / dipantau, plus tanda waspada.
 // Jalankan: npm run detector
 import { config } from './config.js';
 import { createTracker } from './tracker.js';
@@ -11,14 +11,19 @@ import { fetchSnapshots } from './dexscreener.js';
 const store = openDb(config.dbPath);
 const tracker = createTracker(config);
 
+// Pulihkan koin yang masih dalam masa pantau (supaya restart tidak menghapus pantauan)
+const restored = store.loadActive(Date.now() - config.keepWatchingMs);
+for (const row of restored) tracker.restore(row);
+
 let ws = null;
 let reconnectDelay = 1000;
-let counters = { newTokens: 0, apiCalls: 0 };
+let counters = { graduated: 0, apiCalls: 0 };
 const debugSeen = {};
 
 function log(...args) {
   console.log(new Date().toISOString(), ...args);
 }
+log(`restored ${restored.length} coins from database`);
 
 function send(obj) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
@@ -32,9 +37,7 @@ function connect() {
   ws.addEventListener('open', () => {
     log('connected');
     reconnectDelay = 1000;
-    // Dua langganan ini gratis (tanpa API key)
-    send({ method: 'subscribeNewToken' });
-    send({ method: 'subscribeMigration' });
+    send({ method: 'subscribeMigration' }); // gratis
   });
 
   ws.addEventListener('message', (msg) => {
@@ -48,11 +51,8 @@ function connect() {
     debugSeen[kind] = (debugSeen[kind] || 0) + 1;
     if (debugSeen[kind] <= 2) log('sample', kind, JSON.stringify(ev).slice(0, 300));
     if (!ev?.mint) return;
-
-    if (ev.txType === 'create') {
-      if (tracker.onNewToken(ev)) counters.newTokens++;
-    } else if (ev.txType === 'migrate' || ev.txType === 'migration' || kind === 'mint-no-txType') {
-      tracker.onMigration(ev);
+    if (ev.txType === 'migrate' || kind === 'mint-no-txType') {
+      if (tracker.onMigration(ev)) counters.graduated++;
     }
   });
 
@@ -72,7 +72,7 @@ function connect() {
   ws.addEventListener('error', (e) => retry('ws error ' + (e?.message || '')));
 }
 
-// Cek DexScreener tiap menit, satu putaran selesai dulu baru putaran berikutnya.
+// Cek DexScreener tiap menit; satu putaran selesai dulu baru putaran berikutnya.
 let polling = false;
 async function poll() {
   if (polling) return;
@@ -82,7 +82,14 @@ async function poll() {
     if (mints.length) {
       const { snapshots, requests, errors } = await fetchSnapshots(mints);
       counters.apiCalls += requests;
-      for (const [mint, snap] of snapshots) tracker.onSnapshot(mint, snap);
+      for (const [mint, snap] of snapshots) {
+        const before = tracker.coins.get(mint)?.status;
+        const c = tracker.onSnapshot(mint, snap);
+        if (c && c.status !== before && c.status !== 'watching') {
+          const m = tracker.metrics(c);
+          log(`[${m.status.toUpperCase()}] ${m.symbol} ${m.mint} buys5m=${m.buys5m} vol5m=$${m.volume5mUsd} avg=$${m.avgTrade5mUsd} mcap=$${m.marketCapUsd} flags=${m.flags.join('|')}`);
+        }
+      }
       log(`poll: coins=${mints.length} found=${snapshots.size} requests=${requests} errors=${errors}`);
     }
   } catch (e) {
@@ -92,22 +99,15 @@ async function poll() {
   }
 }
 setInterval(poll, config.pollMs);
+setTimeout(poll, 5000);
 
 setInterval(() => {
-  const { changed } = tracker.tick();
-  for (const m of changed) {
-    // Koin sepi tidak perlu disimpan semua; cukup sebagian kecil untuk pembanding.
-    if (m.status !== 'dropped' || Math.random() < 0.05) store.saveCoin(m);
-    if (m.status === 'strong' || m.status === 'candidate') {
-      log(`[${m.status.toUpperCase()}] ${m.symbol} ${m.mint} buys5m=${m.buys5m} vol5m=$${m.volume5mUsd} mcap=$${m.marketCapUsd}`);
-    }
-  }
-  for (const m of tracker.active()) store.saveCoin(m);
+  for (const m of tracker.expire()) store.saveCoin(m);
   tracker.trimToLimit(config.maxActive);
-
-  store.saveStat(counters.newTokens, counters.apiCalls, tracker.coins.size);
-  log(`tick: new=${counters.newTokens} apiCalls=${counters.apiCalls} watching=${tracker.coins.size} seen=${JSON.stringify(debugSeen)}`);
-  counters = { newTokens: 0, apiCalls: 0 };
+  for (const m of tracker.all()) store.saveCoin(m);
+  store.saveStat(counters.graduated, counters.apiCalls, tracker.coins.size);
+  log(`tick: graduated=${counters.graduated} apiCalls=${counters.apiCalls} watching=${tracker.coins.size} seen=${JSON.stringify(debugSeen)}`);
+  counters = { graduated: 0, apiCalls: 0 };
 }, config.tickMs);
 
 connect();

@@ -14,9 +14,9 @@ createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
     if (url.pathname === '/api/coins') {
-      const status = url.searchParams.get('status') || undefined;
+      const view = url.searchParams.get('view') || 'signals';
       const limit = Math.min(Number(url.searchParams.get('limit') || 100), 500);
-      return json(res, store.listCoins({ status, limit }));
+      return json(res, store.listCoins({ view, limit }));
     }
     if (url.pathname === '/api/summary') return json(res, { ...store.summary(), version: VERSION });
     if (url.pathname === '/' || url.pathname === '/index.html') {

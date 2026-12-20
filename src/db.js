@@ -7,19 +7,16 @@ const COLUMNS = [
   'mint TEXT PRIMARY KEY',
   'name TEXT',
   'symbol TEXT',
-  'creator TEXT',
-  'created_at INTEGER',
-  'source TEXT',
-  'graduated INTEGER',
-  'dev_buy_sol REAL',
+  'created_at INTEGER', // waktu lulus ke PumpSwap
+  'pool TEXT',
   'status TEXT',
-  'decided_at INTEGER',
+  'flags TEXT',
   'buys_5m INTEGER',
   'sells_5m INTEGER',
   'buys_1h INTEGER',
   'sells_1h INTEGER',
   'buy_ratio_5m REAL',
-  'peak_buys_5m INTEGER',
+  'avg_trade_5m_usd REAL',
   'volume_5m_usd REAL',
   'volume_1h_usd REAL',
   'price_change_5m REAL',
@@ -28,9 +25,9 @@ const COLUMNS = [
   'liquidity_usd REAL',
   'dex_id TEXT',
   'pair_url TEXT',
-  'first_buys_5m INTEGER',
-  'first_volume_5m_usd REAL',
-  'first_market_cap_usd REAL',
+  'signal_at INTEGER',
+  'signal_level TEXT',
+  'signal_market_cap_usd REAL',
   'peak_market_cap_usd REAL',
   'peak_market_cap_at INTEGER',
   'updated_at INTEGER',
@@ -41,13 +38,14 @@ export function openDb(path) {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA journal_mode = WAL;');
 
-  // Tabel versi lama (berbasis langganan transaksi berbayar) diganti otomatis.
+  // Tabel versi lama (koin baru lahir) diganti otomatis.
   const cols = db.prepare("SELECT name FROM pragma_table_info('coins')").all().map((r) => r.name);
-  if (cols.length && !cols.includes('buys_5m')) db.exec('DROP TABLE coins;');
+  if (cols.length && !cols.includes('signal_at')) db.exec('DROP TABLE coins;');
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS coins (${COLUMNS.join(', ')});
-    CREATE INDEX IF NOT EXISTS idx_coins_status ON coins(status, decided_at);
+    CREATE INDEX IF NOT EXISTS idx_coins_signal ON coins(signal_at);
+    CREATE INDEX IF NOT EXISTS idx_coins_status ON coins(status);
     CREATE TABLE IF NOT EXISTS stats (
       ts INTEGER PRIMARY KEY,
       new_tokens INTEGER,
@@ -55,36 +53,17 @@ export function openDb(path) {
       active INTEGER
     );
   `);
-
-  // Tambah kolom baru ke tabel lama tanpa menghapus data
   const have = new Set(db.prepare("SELECT name FROM pragma_table_info('coins')").all().map((r) => r.name));
   for (const def of COLUMNS) {
     const [name] = def.split(' ');
     if (!have.has(name)) db.exec(`ALTER TABLE coins ADD COLUMN ${def}`);
   }
 
+  const names = COLUMNS.map((d) => d.split(' ')[0]);
   const upsert = db.prepare(`
-    INSERT INTO coins (mint, name, symbol, creator, created_at, source, graduated, dev_buy_sol, status, decided_at,
-      buys_5m, sells_5m, buys_1h, sells_1h, buy_ratio_5m, peak_buys_5m, volume_5m_usd, volume_1h_usd,
-      price_change_5m, price_change_1h, market_cap_usd, liquidity_usd, dex_id, pair_url,
-      first_buys_5m, first_volume_5m_usd, first_market_cap_usd, peak_market_cap_usd, peak_market_cap_at, updated_at)
-    VALUES (:mint, :name, :symbol, :creator, :createdAt, :source, :graduated, :devBuySol, :status, :decidedAt,
-      :buys5m, :sells5m, :buys1h, :sells1h, :buyRatio5m, :peakBuys5m, :volume5mUsd, :volume1hUsd,
-      :priceChange5m, :priceChange1h, :marketCapUsd, :liquidityUsd, :dexId, :pairUrl,
-      :firstBuys, :firstVolume, :firstMcap, :peakMcap, :peakMcapAt, :updatedAt)
+    INSERT INTO coins (${names.join(', ')}) VALUES (${names.map((n) => ':' + n).join(', ')})
     ON CONFLICT(mint) DO UPDATE SET
-      name = excluded.name, symbol = excluded.symbol,
-      status = excluded.status, graduated = excluded.graduated,
-      buys_5m = excluded.buys_5m, sells_5m = excluded.sells_5m,
-      buys_1h = excluded.buys_1h, sells_1h = excluded.sells_1h,
-      buy_ratio_5m = excluded.buy_ratio_5m, peak_buys_5m = excluded.peak_buys_5m,
-      volume_5m_usd = excluded.volume_5m_usd, volume_1h_usd = excluded.volume_1h_usd,
-      price_change_5m = excluded.price_change_5m, price_change_1h = excluded.price_change_1h,
-      market_cap_usd = excluded.market_cap_usd, liquidity_usd = excluded.liquidity_usd,
-      dex_id = excluded.dex_id, pair_url = excluded.pair_url,
-      peak_market_cap_usd = MAX(COALESCE(peak_market_cap_usd, 0), excluded.peak_market_cap_usd),
-      peak_market_cap_at = CASE WHEN excluded.peak_market_cap_usd > COALESCE(peak_market_cap_usd, 0) THEN excluded.peak_market_cap_at ELSE peak_market_cap_at END,
-      updated_at = excluded.updated_at
+      ${names.filter((n) => n !== 'mint' && n !== 'created_at').map((n) => `${n} = excluded.${n}`).join(',\n      ')}
   `);
 
   const insertStat = db.prepare(
@@ -98,54 +77,61 @@ export function openDb(path) {
         mint: m.mint,
         name: m.name,
         symbol: m.symbol,
-        creator: m.creator,
-        createdAt: m.createdAt,
-        source: m.source,
-        graduated: m.graduated ? 1 : 0,
-        devBuySol: m.devBuySol,
+        created_at: m.graduatedAt,
+        pool: m.pool || '',
         status: m.status,
-        decidedAt: m.decidedAt ?? null,
-        buys5m: m.buys5m,
-        sells5m: m.sells5m,
-        buys1h: m.buys1h,
-        sells1h: m.sells1h,
-        buyRatio5m: m.buyRatio5m,
-        peakBuys5m: m.peakBuys5m,
-        volume5mUsd: m.volume5mUsd,
-        volume1hUsd: m.volume1hUsd,
-        priceChange5m: m.priceChange5m,
-        priceChange1h: m.priceChange1h,
-        marketCapUsd: m.marketCapUsd,
-        liquidityUsd: m.liquidityUsd,
-        dexId: m.dexId,
-        pairUrl: m.pairUrl,
-        // Angka saat dinilai di menit ke-5, disimpan sekali untuk bahan setel patokan
-        firstBuys: m.first?.buys5m ?? null,
-        firstVolume: m.first?.volume5mUsd ?? null,
-        firstMcap: m.first?.marketCapUsd ?? null,
-        peakMcap: m.peakMarketCapUsd || 0,
-        peakMcapAt: m.peakMarketCapAt ?? null,
-        updatedAt: Date.now(),
+        flags: (m.flags || []).join(','),
+        buys_5m: m.buys5m,
+        sells_5m: m.sells5m,
+        buys_1h: m.buys1h,
+        sells_1h: m.sells1h,
+        buy_ratio_5m: m.buyRatio5m,
+        avg_trade_5m_usd: m.avgTrade5mUsd,
+        volume_5m_usd: m.volume5mUsd,
+        volume_1h_usd: m.volume1hUsd,
+        price_change_5m: m.priceChange5m,
+        price_change_1h: m.priceChange1h,
+        market_cap_usd: m.marketCapUsd,
+        liquidity_usd: m.liquidityUsd,
+        dex_id: m.dexId,
+        pair_url: m.pairUrl,
+        signal_at: m.signalAt ?? null,
+        signal_level: m.signalLevel ?? null,
+        signal_market_cap_usd: m.signalMcap ?? null,
+        peak_market_cap_usd: m.peakMarketCapUsd || 0,
+        peak_market_cap_at: m.peakMarketCapAt ?? null,
+        updated_at: Date.now(),
       });
     },
-    // kolom "trades" di tabel stats sekarang berisi jumlah panggilan DexScreener
-    saveStat(newTokens, apiCalls, active) {
-      insertStat.run(Date.now(), newTokens, apiCalls, active);
-    },
-    listCoins({ status, limit = 100 } = {}) {
-      const where = status ? 'WHERE status = ?' : "WHERE status IN ('strong','candidate','expired')";
-      const args = status ? [status, limit] : [limit];
+    // Koin yang masih dalam masa pantau, untuk dipulihkan setelah restart
+    loadActive(sinceMs) {
       return db
-        .prepare(`SELECT * FROM coins ${where} ORDER BY decided_at DESC LIMIT ?`)
-        .all(...args);
+        .prepare("SELECT * FROM coins WHERE status != 'expired' AND created_at >= ?")
+        .all(sinceMs);
+    },
+    // kolom stats: new_tokens = koin lulus baru, trades = panggilan DexScreener
+    saveStat(graduated, apiCalls, active) {
+      insertStat.run(Date.now(), graduated, apiCalls, active);
+    },
+    // view: signals (default) | live (sedang bersinyal) | all (semua yang dipantau)
+    listCoins({ view = 'signals', limit = 100 } = {}) {
+      const q = {
+        signals: 'SELECT * FROM coins WHERE signal_at IS NOT NULL ORDER BY signal_at DESC LIMIT ?',
+        live: "SELECT * FROM coins WHERE status IN ('strong','candidate') ORDER BY volume_5m_usd DESC LIMIT ?",
+        all: "SELECT * FROM coins WHERE status != 'expired' ORDER BY volume_5m_usd DESC LIMIT ?",
+      }[view] || 'SELECT * FROM coins WHERE signal_at IS NOT NULL ORDER BY signal_at DESC LIMIT ?';
+      return db.prepare(q).all(limit);
     },
     summary() {
       const since = Date.now() - 24 * 60 * 60 * 1000;
-      const rows = db
-        .prepare('SELECT status, COUNT(*) n FROM coins WHERE created_at >= ? GROUP BY status')
-        .all(since);
-      const last = db.prepare('SELECT * FROM stats ORDER BY ts DESC LIMIT 1').get();
-      return { last24h: Object.fromEntries(rows.map((r) => [r.status, r.n])), engine: last || null };
+      const one = (sql, ...a) => db.prepare(sql).get(...a).n;
+      return {
+        strong24h: one("SELECT COUNT(*) n FROM coins WHERE signal_level = 'strong' AND signal_at >= ?", since),
+        candidate24h: one("SELECT COUNT(*) n FROM coins WHERE signal_level = 'candidate' AND signal_at >= ?", since),
+        liveNow: one("SELECT COUNT(*) n FROM coins WHERE status IN ('strong','candidate')"),
+        graduated24h: one('SELECT COUNT(*) n FROM coins WHERE created_at >= ?', since),
+        engine: db.prepare('SELECT * FROM stats ORDER BY ts DESC LIMIT 1').get() || null,
+      };
     },
   };
 }
