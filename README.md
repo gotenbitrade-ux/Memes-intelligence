@@ -48,6 +48,14 @@ Tab **Paper trade**: uji sinyal pakai uang virtual (modal awal $1.000, bisa diub
 - Tidak ada bot: semua keputusan beli/jual manual.
 - Opsional: isi `PAPER_PIN` supaya orang lain yang punya link tidak bisa beli/jual/reset.
 
+## Smart money
+
+Tab **Smart money**: daftar wallet pilihanmu sendiri.
+- Tambah dengan menempel link bagikan profil pump.fun (`join.pump.fun/...`), link profil, atau alamat wallet. Alamat wallet diambil otomatis.
+- Tiap 2 menit mesin mengecek isi wallet mereka lewat RPC publik Solana (gratis), lalu mencocokkan dengan koin lulus yang dipantau.
+- Koin yang dipegang smart wallet dapat tanda 🧠 di kartunya, plus jam pertama kali terlihat masuk. Kalau sudah dijual, tandanya dicoret.
+- Opsional: isi `SOLANA_RPC` dengan RPC lain (mis. Helius gratis) kalau RPC publik sering sibuk.
+
 ## Menjalankan
 
 Butuh Node.js 22.13 atau lebih baru. Tidak ada paket tambahan (pakai WebSocket, fetch, dan SQLite bawaan Node).
@@ -59,7 +67,7 @@ npm run web        # web saja
 npm test           # tes logika penilaian
 ```
 
-Variabel lingkungan (opsional): `PORT`, `DB_PATH`, `PUMPPORTAL_WS`, `PAPER_START_USD`, `PAPER_PIN`.
+Variabel lingkungan (opsional): `PORT`, `DB_PATH`, `PUMPPORTAL_WS`, `PAPER_START_USD`, `PAPER_PIN`, `SOLANA_RPC`.
 
 ## Deploy
 

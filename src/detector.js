@@ -8,10 +8,12 @@ import { createTracker } from './tracker.js';
 import { openDb } from './db.js';
 import { fetchSnapshots } from './dexscreener.js';
 import { createPaper } from './paper.js';
+import { createSmart } from './smart.js';
 
 const store = openDb(config.dbPath);
 const tracker = createTracker(config);
 const paper = createPaper(store.db, config.paper);
+const smart = createSmart(store.db);
 
 // Pulihkan koin yang masih dalam masa pantau (supaya restart tidak menghapus pantauan)
 const restored = store.loadActive(Date.now() - config.keepWatchingMs);
@@ -104,6 +106,24 @@ async function poll() {
 }
 setInterval(poll, config.pollMs);
 setTimeout(poll, 5000);
+
+// Cek isi wallet smart money, satu putaran selesai dulu baru putaran berikutnya
+let scanning = false;
+async function smartScan() {
+  if (scanning) return;
+  scanning = true;
+  try {
+    const watched = [...new Set([...tracker.coins.keys(), ...paper.openMints()])];
+    const r = await smart.scan(watched, { log });
+    if (r.wallets) log(`smart: wallets=${r.wallets} hits=${r.hits}`);
+  } catch (e) {
+    log('smart error', e?.message || e);
+  } finally {
+    scanning = false;
+  }
+}
+setInterval(smartScan, config.smartScanMs);
+setTimeout(smartScan, 15000);
 
 setInterval(() => {
   for (const m of tracker.expire()) store.saveCoin(m);

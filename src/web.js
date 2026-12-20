@@ -6,9 +6,11 @@ import { config } from './config.js';
 import { openDb } from './db.js';
 import { createPaper } from './paper.js';
 import { fetchSnapshots } from './dexscreener.js';
+import { createSmart, resolveWallet } from './smart.js';
 
 const store = openDb(config.dbPath);
 const paper = createPaper(store.db, config.paper);
+const smart = createSmart(store.db);
 const html = readFileSync(new URL('../public/index.html', import.meta.url));
 // Versi halaman: berubah tiap deploy, supaya tab lama di HP otomatis muat ulang
 const VERSION = String(process.env.RAILWAY_DEPLOYMENT_ID || Date.now());
@@ -31,13 +33,27 @@ createServer(async (req, res) => {
       if (url.pathname === '/api/coins') {
         const view = url.searchParams.get('view') || 'signals';
         const limit = Math.min(Number(url.searchParams.get('limit') || 100), 500);
-        return json(res, store.listCoins({ view, limit }));
+        return json(res, smart.attach(store.listCoins({ view, limit })));
       }
       if (url.pathname === '/api/summary') return json(res, { ...store.summary(), version: VERSION });
+      if (url.pathname === '/api/smart') return json(res, smart.list());
       if (url.pathname === '/api/paper') return json(res, { summary: paper.summary(), positions: paper.list(), pin: !!PIN });
       if (url.pathname === '/' || url.pathname === '/index.html') {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
         return res.end(html);
+      }
+    }
+    if (req.method === 'POST' && url.pathname.startsWith('/api/smart/')) {
+      const body = await readJson(req);
+      if (PIN && body.pin !== PIN) return json(res, { error: 'PIN salah.' }, 403);
+      if (url.pathname === '/api/smart/add') {
+        const w = await resolveWallet(body.input);
+        smart.add(w.address, body.label || w.username);
+        return json(res, { ...w, username: body.label || w.username });
+      }
+      if (url.pathname === '/api/smart/remove') {
+        smart.remove(String(body.address || ''));
+        return json(res, { ok: true });
       }
     }
     if (req.method === 'POST' && url.pathname.startsWith('/api/paper/')) {

@@ -104,6 +104,15 @@
   .sells { display:flex; gap:6px; }
   .sells .btn { flex:1; }
 
+  .smart { display:flex; flex-wrap:wrap; gap:5px; }
+  .sm { font-size:11px; padding:2px 8px; border-radius:999px; background:rgba(150,120,255,.15); color:#b9a6ff; font-weight:600; }
+  .sm.out { background:var(--card2); color:var(--dim); text-decoration:line-through; }
+  .card.hasSmart { border-color:rgba(150,120,255,.5); }
+  .addbox { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:12px; margin-bottom:12px; display:flex; flex-direction:column; gap:8px; }
+  .addbox input { background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:11px 12px; color:var(--text); font:inherit; font-size:15px; width:100%; }
+  .addbox .row { display:flex; gap:8px; }
+  .addbox .row input { flex:1; }
+  .wal { font-family:ui-monospace, Menlo, monospace; font-size:11px; color:var(--dim); word-break:break-all; }
   #toast { position:fixed; left:50%; bottom:calc(20px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:#22262d; border:1px solid var(--line); padding:11px 16px; border-radius:12px; display:none; z-index:20; max-width:92vw; font-size:13px; box-shadow:0 10px 30px rgba(0,0,0,.4); }
   @media (max-width:560px) { .brand small { display:none; } }
   @media (max-width:420px) { .kv { grid-template-columns:repeat(2, 1fr); } .grid { grid-template-columns:1fr; } }
@@ -123,6 +132,7 @@
     <button class="tab on" data-v="signals">🔥 Riwayat sinyal</button>
     <button class="tab" data-v="live">⚡ Sedang bersinyal</button>
     <button class="tab" data-v="all">🎓 Semua koin lulus</button>
+    <button class="tab" data-v="smart">🧠 Smart money</button>
     <button class="tab" data-v="paper">💼 Paper trade</button>
   </div>
   <div class="rules" id="rules"></div>
@@ -209,7 +219,9 @@ function coinCard(c) {
   const buyPct = t ? Math.round((c.buys_5m / t) * 100) : 0;
   const flags = (c.flags || '').split(',').filter((f) => flagText[f]).map((f) => `<span class="flag">${flagText[f] || esc(f)}</span>`);
   if (c.signal_level && c.status !== c.signal_level) flags.unshift(`<span class="flag info">pernah ${label[c.signal_level]} ${hhmm(c.signal_at)}</span>`);
-  return `<div class="card ${c.status === 'strong' ? 'strong' : ''}" data-mint="${esc(c.mint)}">
+  const sm = (c.smart || []);
+  const smHtml = sm.length ? `<div class="smart">${sm.map((x) => `<span class="sm ${x.holding ? '' : 'out'}">🧠 ${esc(x.username || x.wallet.slice(0, 4) + '…')}</span>`).join('')}</div>` : '';
+  return `<div class="card ${c.status === 'strong' ? 'strong' : ''} ${sm.some((x) => x.holding) ? 'hasSmart' : ''}" data-mint="${esc(c.mint)}">
     <div class="head">
       ${avatar(c)}
       <div class="who">
@@ -229,6 +241,7 @@ function coinCard(c) {
       <div><span>Likuiditas</span><b>$${usd(c.liquidity_usd)}</b></div>
       <div><span>Vol 1j</span><b>$${usd(c.volume_1h_usd)}</b></div>
     </div>
+    ${smHtml}
     ${flags.length ? `<div class="flags">${flags.join('')}</div>` : ''}
     <div class="foot"><span>lulus ${age(c.created_at)} lalu</span><span>${c.signal_at ? 'sinyal ' + hhmm(c.signal_at) : ''}</span></div>
   </div>`;
@@ -254,6 +267,7 @@ function sheetHtml(c) {
       <div><span>MC saat sinyal pertama</span><b>${sig != null ? '$' + usd(sig) : '-'}</b><span>jam ${hhmm(c.signal_at)}</span></div>
       <div><span>Hasil sejak sinyal</span><b class="${cls(sinceSignal)}">${pct(sinceSignal)}</b><span>naik maks ${pct(peakFromSignal)}</span></div>
     </div>
+    ${(c.smart || []).length ? `<div class="buybox"><h4>🧠 Smart money di koin ini</h4>${c.smart.map((x) => `<div class="foot" style="font-size:13px;padding:3px 0"><span>${esc(x.username || x.wallet.slice(0, 6) + '…')}</span><span>${x.holding ? 'masuk, terlihat jam ' + hhmm(x.firstSeen) : 'sudah keluar'}</span></div>`).join('')}</div>` : ''}
     <div class="buybox">
       <h4>Beli virtual (paper trade)</h4>
       <div class="quick">${[25, 50, 100, 250].map((v) => `<button data-q="${v}">$${v}</button>`).join('')}</div>
@@ -336,6 +350,33 @@ async function loadPaper() {
     : '<div class="empty">💼 Belum ada posisi.<br>Buka tab sinyal atau koin lulus, ketuk kartu koin, lalu tekan Beli.</div>';
 }
 
+/* ---------- Smart money ---------- */
+async function loadSmart() {
+  const [list, sum] = await Promise.all([fetch('/api/smart').then((r) => r.json()), fetch('/api/summary').then((r) => r.json())]);
+  header(sum);
+  $('rules').textContent = 'Daftar wallet pilihanmu. Tiap 2 menit mesin mengecek isi wallet mereka dan mencocokkan dengan koin lulus yang dipantau. Kalau ada yang masuk, kartu koinnya dapat tanda 🧠.';
+  if (!$('addbox')) {
+    $('port').innerHTML = `<div class="addbox" id="addbox">
+      <b>Tambah smart money</b>
+      <input id="swIn" placeholder="Tempel link bagikan profil pump.fun, link profil, atau alamat wallet">
+      <div class="row"><input id="swLabel" placeholder="Nama (opsional)"><button class="btn buy" id="swAdd">Tambah</button></div>
+      <div class="note">Di aplikasi pump.fun: buka profil → Bagikan → salin link, lalu tempel di sini. Alamat wallet diambil otomatis.</div>
+    </div>`;
+    $('swAdd').onclick = (e) => act(e.target, async () => {
+      const w = await post('/api/smart/add', { input: $('swIn').value, label: $('swLabel').value.trim() });
+      $('swIn').value = ''; $('swLabel').value = '';
+      toast(`🧠 Ditambahkan: ${w.username || w.address.slice(0, 6) + '…'}`);
+    });
+  }
+  $('grid').innerHTML = list.length ? list.map((w) => `<div class="card">
+      <div class="head">${initials({ symbol: w.username || w.address, mint: w.address })}
+        <div class="who"><div class="sym">${esc(w.username || 'tanpa nama')}</div><div class="wal">${esc(w.address)}</div>
+        <div class="mc">Pegang <b>${w.holding_count}</b> koin yang dipantau</div></div></div>
+      <div class="foot"><span>${w.last_checked ? 'dicek ' + age(w.last_checked) + ' lalu' : 'belum dicek'}${w.last_error ? ' · <span class="down">' + esc(w.last_error) + '</span>' : ''}</span>
+        <span><a href="https://pump.fun/profile/${esc(w.address)}" target="_blank" rel="noopener">profil</a> · <a href="#" data-rm="${esc(w.address)}">hapus</a></span></div>
+    </div>`).join('') : '<div class="empty">🧠 Belum ada smart money. Tempel link profil pump.fun di atas.</div>';
+}
+
 /* ---------- Umum ---------- */
 function header(sum) {
   if (pageVersion && sum.version && sum.version !== pageVersion) return location.reload();
@@ -357,10 +398,12 @@ function header(sum) {
 async function load() {
   if (busy) return;
   try {
+    if (view !== 'smart' && $('addbox')) $('port').innerHTML = '';
     if (view === 'paper') {
       if (!coins.length) coins = await fetch('/api/coins?limit=500&view=any').then((r) => r.json());
       return await loadPaper();
     }
+    if (view === 'smart') return await loadSmart();
     $('port').innerHTML = '';
     $('rules').textContent = RULES;
     const [sum, list] = await Promise.all([
@@ -386,6 +429,12 @@ document.querySelectorAll('.tab').forEach((b) => (b.onclick = () => {
 }));
 
 $('grid').addEventListener('click', (e) => {
+  const rm = e.target.closest('[data-rm]');
+  if (rm) {
+    e.preventDefault();
+    if (confirm('Hapus wallet ini dari daftar smart money?')) act(rm, () => post('/api/smart/remove', { address: rm.dataset.rm }));
+    return;
+  }
   if (e.target.closest('a')) return;
   const sellBtn = e.target.closest('[data-sell]');
   if (sellBtn) {
@@ -400,7 +449,7 @@ $('grid').addEventListener('click', (e) => {
 
 load();
 // refresh tiap 10 detik, kecuali saat panel beli sedang terbuka
-setInterval(() => { if (!sheetMint) load(); }, 10000);
+setInterval(() => { if (!sheetMint && !(document.activeElement && document.activeElement.matches('input'))) load(); }, 10000);
 </script>
 </body>
 </html>

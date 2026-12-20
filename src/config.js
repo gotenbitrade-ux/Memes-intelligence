@@ -29,6 +29,9 @@ export const config = {
     costPct: 1.5, // biaya + slippage per beli dan per jual (%)
   },
 
+  // Cek isi wallet smart money tiap sekian waktu (RPC publik Solana, gratis)
+  smartScanMs: 2 * 60 * 1000,
+
   maxActive: 3000,
   pollMs: 60 * 1000, // cek DexScreener tiap menit
   tickMs: 15 * 1000, // simpan ringkasan
