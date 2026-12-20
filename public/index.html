@@ -60,6 +60,7 @@
 
 <script>
 let status = '';
+let pageVersion = null;
 const $ = (id) => document.getElementById(id);
 
 document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
@@ -80,6 +81,8 @@ async function load() {
       fetch('/api/summary').then((r) => r.json()),
       fetch('/api/coins?limit=200' + (status ? '&status=' + status : '')).then((r) => r.json()),
     ]);
+    if (pageVersion && sum.version && sum.version !== pageVersion) return location.reload();
+    pageVersion = sum.version || pageVersion;
     const l = sum.last24h || {}, e = sum.engine;
     $('stats').innerHTML = [
       ['Kandidat kuat 24j', l.strong || 0],
@@ -114,7 +117,7 @@ async function load() {
       </tr>`;
     }).join('') : '<tr><td colspan="11" class="empty">Belum ada koin yang lolos. Tunggu mesin jalan beberapa menit.</td></tr>';
   } catch (err) {
-    $('updated').textContent = 'gagal ambil data';
+    $('updated').textContent = 'gagal tampilkan data: ' + (err && err.message || err);
   }
 }
 load();
