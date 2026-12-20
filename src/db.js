@@ -113,6 +113,9 @@ export function openDb(path) {
     saveStat(graduated, apiCalls, active) {
       insertStat.run(Date.now(), graduated, apiCalls, active);
     },
+    getCoin(mint) {
+      return db.prepare('SELECT * FROM coins WHERE mint = ?').get(mint);
+    },
     // view: signals (default) | live (sedang bersinyal) | all (semua yang dipantau)
     listCoins({ view = 'signals', limit = 100 } = {}) {
       const q = {

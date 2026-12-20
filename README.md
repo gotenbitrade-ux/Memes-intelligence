@@ -38,6 +38,16 @@ Batasan versi gratis:
 
 Semua angka patokan ada di `src/config.js`.
 
+## Paper trade manual
+
+Tab **Paper trade**: uji sinyal pakai uang virtual (modal awal $1.000, bisa diubah lewat `PAPER_START_USD`).
+- Klik baris koin → isi jumlah → **Beli (virtual)**. Harga diambil langsung dari DexScreener saat diklik.
+- Di tab Paper trade, jual **25% / 50% / Semua** kapan saja.
+- Biaya + slippage 1,5% dipotong tiap beli dan tiap jual.
+- Koin yang masih dipegang tetap dicek harganya walau masa pantau 24 jam sudah habis.
+- Tidak ada bot: semua keputusan beli/jual manual.
+- Opsional: isi `PAPER_PIN` supaya orang lain yang punya link tidak bisa beli/jual/reset.
+
 ## Menjalankan
 
 Butuh Node.js 22.13 atau lebih baru. Tidak ada paket tambahan (pakai WebSocket, fetch, dan SQLite bawaan Node).
@@ -49,7 +59,7 @@ npm run web        # web saja
 npm test           # tes logika penilaian
 ```
 
-Variabel lingkungan (opsional): `PORT`, `DB_PATH`, `PUMPPORTAL_WS`.
+Variabel lingkungan (opsional): `PORT`, `DB_PATH`, `PUMPPORTAL_WS`, `PAPER_START_USD`, `PAPER_PIN`.
 
 ## Deploy
 

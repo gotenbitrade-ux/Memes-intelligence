@@ -1,0 +1,169 @@
+// PAPER TRADE MANUAL: kamu sendiri yang klik Beli dan Jual, pakai saldo virtual.
+// Tidak ada bot. Web cuma mencatat dan menghitung hasil.
+//
+// - Harga diambil dari cek DexScreener terakhir (diperbarui tiap menit oleh mesin).
+// - Beli: harga terakhir + biaya/slippage. Jual 25% / 50% / semua: harga terakhir - biaya/slippage.
+// - Koin yang masih dipegang tetap dicek harganya walau masa pantau 24 jam sudah lewat.
+// Semua tersimpan di database, jadi mesin dan web melihat data yang sama dan tahan restart.
+
+const MAX_PRICE_AGE_MS = 5 * 60 * 1000;
+
+export function createPaper(db, { startBalanceUsd, costPct }) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS prices (
+      mint TEXT PRIMARY KEY, price REAL, mcap REAL, at INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS paper_account (
+      id INTEGER PRIMARY KEY CHECK (id = 1), cash REAL, start REAL
+    );
+    CREATE TABLE IF NOT EXISTS paper_positions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      mint TEXT, symbol TEXT, name TEXT, signal_level TEXT, pair_url TEXT,
+      opened_at INTEGER, entry_price REAL, entry_mcap REAL, size_usd REAL,
+      tokens REAL, tokens_left REAL, realized_usd REAL,
+      peak_price REAL, status TEXT, closed_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_paper_status ON paper_positions(status);
+  `);
+  db.prepare('INSERT OR IGNORE INTO paper_account (id, cash, start) VALUES (1, ?, ?)').run(startBalanceUsd, startBalanceUsd);
+
+  const q = {
+    setPrice: db.prepare(`INSERT INTO prices (mint, price, mcap, at) VALUES (?, ?, ?, ?)
+      ON CONFLICT(mint) DO UPDATE SET price = excluded.price, mcap = excluded.mcap, at = excluded.at`),
+    bumpPeak: db.prepare("UPDATE paper_positions SET peak_price = MAX(peak_price, ?) WHERE mint = ? AND status = 'open'"),
+    price: db.prepare('SELECT * FROM prices WHERE mint = ?'),
+    account: db.prepare('SELECT * FROM paper_account WHERE id = 1'),
+    setCash: db.prepare('UPDATE paper_account SET cash = ? WHERE id = 1'),
+    reset: db.prepare('UPDATE paper_account SET cash = start WHERE id = 1'),
+    insert: db.prepare(`INSERT INTO paper_positions (mint, symbol, name, signal_level, pair_url, opened_at,
+      entry_price, entry_mcap, size_usd, tokens, tokens_left, realized_usd, peak_price, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'open')`),
+    get: db.prepare('SELECT * FROM paper_positions WHERE id = ?'),
+    update: db.prepare('UPDATE paper_positions SET tokens_left = ?, realized_usd = ?, status = ?, closed_at = ? WHERE id = ?'),
+    all: db.prepare(`SELECT p.*, pr.price AS last_price, pr.mcap AS last_mcap, pr.at AS price_at
+      FROM paper_positions p LEFT JOIN prices pr ON pr.mint = p.mint
+      ORDER BY (p.status = 'open') DESC, p.opened_at DESC LIMIT 300`),
+    openMints: db.prepare("SELECT DISTINCT mint FROM paper_positions WHERE status = 'open'"),
+    wipe: db.prepare('DELETE FROM paper_positions'),
+  };
+
+  function tx(fn) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const r = fn();
+      db.exec('COMMIT');
+      return r;
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+
+  // Dipanggil mesin tiap cek DexScreener
+  function setPrice(mint, price, mcap, now = Date.now()) {
+    if (!(price > 0)) return;
+    q.setPrice.run(mint, price, mcap || 0, now);
+    q.bumpPeak.run(price, mint);
+  }
+
+  function freshPrice(mint, now) {
+    const p = q.price.get(mint);
+    if (!p) throw new Error('Harga koin ini belum ada. Tunggu cek DexScreener berikutnya (maks. 1 menit).');
+    if (now - p.at > MAX_PRICE_AGE_MS) throw new Error('Harga terakhir sudah lebih dari 5 menit, terlalu basi.');
+    return p;
+  }
+
+  function buy({ mint, symbol, name, signalLevel, pairUrl }, usd, now = Date.now()) {
+    usd = Number(usd);
+    if (!mint) throw new Error('Koin tidak valid.');
+    if (!(usd > 0)) throw new Error('Jumlah beli harus lebih dari 0.');
+    return tx(() => {
+      const p = freshPrice(mint, now);
+      const cash = q.account.get().cash;
+      if (usd > cash + 1e-9) throw new Error(`Saldo tidak cukup. Sisa saldo $${cash.toFixed(2)}.`);
+      const entry = p.price * (1 + costPct / 100);
+      const tokens = usd / entry;
+      const r = q.insert.run(mint, symbol || '', name || '', signalLevel || null, pairUrl || '', now,
+        entry, p.mcap, usd, tokens, tokens, p.price);
+      q.setCash.run(cash - usd);
+      return view(q.get.get(Number(r.lastInsertRowid)));
+    });
+  }
+
+  // fraction: 0.25 / 0.5 / 1 dari sisa yang dipegang
+  function sell(id, fraction, now = Date.now()) {
+    fraction = Math.min(1, Math.max(0, Number(fraction)));
+    if (!(fraction > 0)) throw new Error('Porsi jual tidak valid.');
+    return tx(() => {
+      const pos = q.get.get(Number(id));
+      if (!pos || pos.status !== 'open') throw new Error('Posisi tidak ditemukan atau sudah ditutup.');
+      const p = freshPrice(pos.mint, now);
+      const amount = fraction >= 1 ? pos.tokens_left : pos.tokens_left * fraction;
+      const proceeds = amount * p.price * (1 - costPct / 100);
+      let left = pos.tokens_left - amount;
+      let status = 'open';
+      let closedAt = null;
+      if (left <= pos.tokens * 1e-9) {
+        left = 0;
+        status = 'closed';
+        closedAt = now;
+      }
+      q.update.run(left, pos.realized_usd + proceeds, status, closedAt, pos.id);
+      q.setCash.run(q.account.get().cash + proceeds);
+      return view({ ...q.get.get(pos.id), last_price: p.price, last_mcap: p.mcap, price_at: p.at });
+    });
+  }
+
+  function reset() {
+    tx(() => {
+      q.wipe.run();
+      q.reset.run();
+    });
+  }
+
+  function view(r) {
+    const last = r.last_price ?? r.peak_price ?? r.entry_price;
+    const holdUsd = r.tokens_left * last * (1 - costPct / 100);
+    const value = r.realized_usd + holdUsd;
+    return {
+      ...r,
+      last_price: last,
+      hold_usd: holdUsd,
+      value_usd: value,
+      pnl_usd: value - r.size_usd,
+      pnl_pct: (value / r.size_usd - 1) * 100,
+      peak_pct: (r.peak_price / r.entry_price - 1) * 100,
+    };
+  }
+
+  function list() {
+    return q.all.all().map(view);
+  }
+
+  function summary() {
+    const acc = q.account.get();
+    const all = list();
+    const open = all.filter((p) => p.status === 'open');
+    const closed = all.filter((p) => p.status === 'closed');
+    const holdings = open.reduce((a, p) => a + p.hold_usd, 0);
+    const wins = closed.filter((p) => p.pnl_usd > 0).length;
+    return {
+      startBalanceUsd: acc.start,
+      cashUsd: acc.cash,
+      holdingsUsd: holdings,
+      equityUsd: acc.cash + holdings,
+      totalPnlUsd: acc.cash + holdings - acc.start,
+      open: open.length,
+      closed: closed.length,
+      wins,
+      winRate: closed.length ? wins / closed.length : null,
+      costPct,
+    };
+  }
+
+  function openMints() {
+    return q.openMints.all().map((r) => r.mint);
+  }
+
+  return { setPrice, buy, sell, reset, list, summary, openMints };
+}

@@ -39,6 +39,13 @@
   .ath span { color:var(--dim); font-size:11px; }
   .up { color:var(--strong); } .down { color:var(--warn); }
   .rules { padding:0 20px; color:var(--dim); font-size:12px; }
+  .trade { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0; }
+  .trade input { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 8px; width:90px; font:inherit; }
+  .btn { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 12px; cursor:pointer; font:inherit; }
+  .btn.buy { border-color:var(--strong); color:var(--strong); }
+  .btn.sell { border-color:var(--warn); color:var(--warn); padding:4px 8px; font-size:12px; }
+  .btn:disabled { opacity:.5; cursor:wait; }
+  #toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:var(--panel); border:1px solid var(--line); padding:10px 16px; border-radius:8px; display:none; max-width:90vw; z-index:9; }
 </style>
 </head>
 <body>
@@ -54,12 +61,13 @@
   <button data-v="signals" class="on">Riwayat sinyal</button>
   <button data-v="live">Sedang bersinyal</button>
   <button data-v="all">Semua koin lulus</button>
+  <button data-v="paper">Paper trade</button>
 </div>
 <p class="rules" id="rules"></p>
 
 <div class="wrap">
   <table>
-    <thead><tr>
+    <thead id="head"><tr>
       <th>Koin</th><th>Status</th><th>Lulus</th><th>Beli 5m</th><th>Jual 5m</th><th>Rata2/trx</th>
       <th>Vol 5m $</th><th>Likuiditas $</th><th>MCap $</th><th>Harga 5m</th><th>Catatan</th>
     </tr></thead>
@@ -67,10 +75,16 @@
   </table>
 </div>
 
+<div id="toast"></div>
 <script>
 let view = 'signals';
+let coinHead = null;
+let busy = false;
+let pin = '';
+try { pin = localStorage.getItem('paperPin') || ''; } catch {}
 let pageVersion = null;
 const open = new Set();
+let lastAmount = 50;
 const $ = (id) => document.getElementById(id);
 const label = { strong:'KUAT', candidate:'KANDIDAT', watching:'DIPANTAU', expired:'SELESAI' };
 const flagText = {
@@ -80,7 +94,8 @@ const flagText = {
   lowliq: '<span class="warn">likuiditas tipis</span>',
 };
 
-$('rules').textContent = 'Sinyal = dalam 5 menit terakhir: transaksi beli ≥ 55%, rata-rata per transaksi ≥ $25 (bukan bot receh), likuiditas ≥ $10K, harga naik. Kandidat: ≥ 30 beli & volume ≥ $3K. Kuat: ≥ 80 beli & volume ≥ $10K. Koin dipantau 24 jam setelah lulus.';
+const RULES = 'Sinyal = dalam 5 menit terakhir: transaksi beli ≥ 55%, rata-rata per transaksi ≥ $25 (bukan bot receh), likuiditas ≥ $10K, harga naik. Kandidat: ≥ 30 beli & volume ≥ $3K. Kuat: ≥ 80 beli & volume ≥ $10K. Koin dipantau 24 jam setelah lulus.';
+$('rules').textContent = RULES;
 
 document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
   document.querySelectorAll('.tabs button').forEach((x) => x.classList.remove('on'));
@@ -112,11 +127,19 @@ function detail(c) {
       <div><b class="${cls(sinceSignal)}">${pct(sinceSignal)}</b><span>Hasil sejak sinyal</span></div>
       <div><b class="${cls(peakFromSignal)}">${pct(peakFromSignal)}</b><span>Naik maksimal setelah sinyal</span></div>
     </div>
+    <div class="trade">
+      <span>Paper trade:</span> $<input type="number" min="1" step="1" value="${lastAmount}" id="amt-${esc(c.mint)}">
+      <button class="btn buy" data-buy="${esc(c.mint)}">Beli (virtual)</button>
+      <span class="tag">harga diambil langsung dari DexScreener saat diklik · biaya+slippage 1.5%</span>
+    </div>
     <span class="tag">ATH dihitung dari cek DexScreener tiap menit sejak koin lulus, jadi puncak sesaat di antara cek bisa terlewat. Mint: ${esc(c.mint)}</span>
   </td></tr>`;
 }
 
 async function load() {
+  if (busy) return;
+  if (view === 'paper') return loadPaper();
+  if (coinHead) { $('head').innerHTML = coinHead; $('rules').textContent = RULES; }
   try {
     const [sum, coins] = await Promise.all([
       fetch('/api/summary').then((r) => r.json()),
@@ -163,8 +186,92 @@ async function load() {
   }
 }
 
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.style.display = 'block';
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 4000);
+}
+
+async function post(path, body) {
+  const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, pin }) });
+  const d = await r.json();
+  if (r.status === 403) {
+    const p = prompt('Masukkan PIN paper trade:');
+    if (p) { pin = p; try { localStorage.setItem('paperPin', p); } catch {} return post(path, body); }
+  }
+  if (d.error) throw new Error(d.error);
+  return d;
+}
+
+async function act(btn, fn) {
+  if (busy) return;
+  busy = true; btn.disabled = true;
+  try { await fn(); } catch (err) { toast(err.message); }
+  busy = false; btn.disabled = false;
+  load();
+}
+
+const money = (n) => (n < 0 ? '-$' : '$') + Math.abs(Number(n) || 0).toFixed(2);
+const tinyPrice = (n) => { n = Number(n) || 0; return n >= 0.01 ? '$' + n.toFixed(4) : '$' + n.toPrecision(3); };
+
+async function loadPaper() {
+  try {
+    const d = await fetch('/api/paper').then((r) => r.json());
+    const s = d.summary;
+    $('stats').innerHTML = [
+      ['Total aset', money(s.equityUsd)],
+      ['Untung/rugi total', `<span class="${s.totalPnlUsd >= 0 ? 'up' : 'down'}">${money(s.totalPnlUsd)}</span>`],
+      ['Saldo tunai', money(s.cashUsd)],
+      ['Posisi terbuka', s.open],
+      ['Win rate (posisi ditutup)', s.winRate == null ? '-' : Math.round(s.winRate * 100) + '% (' + s.wins + '/' + s.closed + ')'],
+    ].map(([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join('');
+    $('rules').innerHTML = `Paper trade manual: uang virtual, modal awal ${money(s.startBalanceUsd)}. Beli dari tombol di detail koin (klik baris koin di tab lain). Biaya+slippage ${s.costPct}% tiap beli dan jual. <button class="btn" id="reset">Reset saldo</button>`;
+    $('reset').onclick = (e) => { if (confirm('Hapus semua posisi dan kembalikan saldo awal?')) act(e.target, () => post('/api/paper/reset', {})); };
+    $('head').innerHTML = `<tr><th>Koin</th><th>Status</th><th>Dibeli</th><th>Modal</th><th>Harga beli</th><th>Harga sekarang</th><th>Naik maks</th><th>Nilai</th><th>Untung/rugi</th><th>Sinyal saat beli</th><th>Jual</th></tr>`;
+    $('rows').innerHTML = d.positions.length ? d.positions.map((p) => {
+      const cls = p.pnl_usd >= 0 ? 'up' : 'down';
+      const sellBtns = p.status === 'open'
+        ? `<button class="btn sell" data-sell="${p.id}" data-f="0.25">25%</button> <button class="btn sell" data-sell="${p.id}" data-f="0.5">50%</button> <button class="btn sell" data-sell="${p.id}" data-f="1">Semua</button>`
+        : `<span class="tag">ditutup ${hhmm(p.closed_at)}</span>`;
+      const stale = p.status === 'open' && p.price_at && Date.now() - p.price_at > 3 * 60000 ? ' <span class="warn">(harga lama)</span>' : '';
+      return `<tr>
+        <td><a href="${esc(p.pair_url || 'https://dexscreener.com/solana/' + p.mint)}" target="_blank" rel="noopener">${esc(p.symbol) || '?'}</a> <span class="tag">${esc(p.name).slice(0, 20)}</span></td>
+        <td><span class="pill ${p.status === 'open' ? 'candidate' : 'expired'}">${p.status === 'open' ? 'TERBUKA' : 'DITUTUP'}</span></td>
+        <td>${age(p.opened_at)} lalu</td>
+        <td>${money(p.size_usd)}</td>
+        <td>${tinyPrice(p.entry_price)} <span class="tag">mcap ${usd(p.entry_mcap)}</span></td>
+        <td>${tinyPrice(p.last_price)}${stale}</td>
+        <td class="${p.peak_pct >= 0 ? 'up' : 'down'}">${pct(p.peak_pct)}</td>
+        <td>${money(p.value_usd)}</td>
+        <td class="${cls}">${money(p.pnl_usd)} (${pct(p.pnl_pct)})</td>
+        <td>${label[p.signal_level] || '-'}</td>
+        <td>${sellBtns}</td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="11" class="empty">Belum ada posisi. Buka tab Riwayat sinyal atau Semua koin lulus, klik baris koin, lalu tekan Beli (virtual).</td></tr>';
+  } catch (err) {
+    $('updated').textContent = 'gagal tampilkan paper trade: ' + (err && err.message || err);
+  }
+}
+
 $('rows').addEventListener('click', (e) => {
   if (e.target.closest('a')) return;
+  const buyBtn = e.target.closest('[data-buy]');
+  if (buyBtn) {
+    const mint = buyBtn.dataset.buy;
+    const usdVal = Number(document.getElementById('amt-' + mint)?.value || 0);
+    lastAmount = usdVal || lastAmount;
+    return act(buyBtn, async () => {
+      const p = await post('/api/paper/buy', { mint, usd: usdVal });
+      toast(`Beli ${p.symbol} senilai $${usdVal} di ${tinyPrice(p.entry_price)} (mcap $${usd(p.entry_mcap)})`);
+    });
+  }
+  const sellBtn = e.target.closest('[data-sell]');
+  if (sellBtn) {
+    return act(sellBtn, async () => {
+      const p = await post('/api/paper/sell', { id: sellBtn.dataset.sell, fraction: sellBtn.dataset.f });
+      toast(`Jual ${p.symbol}: untung/rugi sekarang ${money(p.pnl_usd)} (${pct(p.pnl_pct)})`);
+    });
+  }
+  if (e.target.closest('input, button')) return;
   const tr = e.target.closest('tr.coin');
   if (!tr) return;
   const m = tr.dataset.mint;
@@ -172,8 +279,11 @@ $('rows').addEventListener('click', (e) => {
   load();
 });
 
+$('rows').addEventListener('input', (e) => { if (e.target.matches('input[type=number]')) lastAmount = Number(e.target.value) || lastAmount; });
+coinHead = $('head').innerHTML;
 load();
-setInterval(load, 10000);
+// jangan refresh saat sedang mengetik jumlah beli
+setInterval(() => { if (!document.activeElement || !document.activeElement.matches('#rows input')) load(); }, 10000);
 </script>
 </body>
 </html>

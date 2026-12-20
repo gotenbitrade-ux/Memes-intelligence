@@ -7,9 +7,11 @@ import { config } from './config.js';
 import { createTracker } from './tracker.js';
 import { openDb } from './db.js';
 import { fetchSnapshots } from './dexscreener.js';
+import { createPaper } from './paper.js';
 
 const store = openDb(config.dbPath);
 const tracker = createTracker(config);
+const paper = createPaper(store.db, config.paper);
 
 // Pulihkan koin yang masih dalam masa pantau (supaya restart tidak menghapus pantauan)
 const restored = store.loadActive(Date.now() - config.keepWatchingMs);
@@ -78,11 +80,13 @@ async function poll() {
   if (polling) return;
   polling = true;
   try {
-    const mints = [...tracker.coins.keys()];
+    // Koin yang dipantau + koin yang masih dipegang di paper trade (walau masa pantau habis)
+    const mints = [...new Set([...tracker.coins.keys(), ...paper.openMints()])];
     if (mints.length) {
       const { snapshots, requests, errors } = await fetchSnapshots(mints);
       counters.apiCalls += requests;
       for (const [mint, snap] of snapshots) {
+        paper.setPrice(mint, snap.priceUsd, snap.marketCapUsd);
         const before = tracker.coins.get(mint)?.status;
         const c = tracker.onSnapshot(mint, snap);
         if (c && c.status !== before && c.status !== 'watching') {

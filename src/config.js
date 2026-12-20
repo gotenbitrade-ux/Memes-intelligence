@@ -23,6 +23,12 @@ export const config = {
   // Koin lulus dipantau selama sekian lama setelah lulus
   keepWatchingMs: 24 * 60 * 60 * 1000, // 24 jam
 
+  // Paper trade manual
+  paper: {
+    startBalanceUsd: Number(process.env.PAPER_START_USD || 1000), // saldo virtual awal
+    costPct: 1.5, // biaya + slippage per beli dan per jual (%)
+  },
+
   maxActive: 3000,
   pollMs: 60 * 1000, // cek DexScreener tiap menit
   tickMs: 15 * 1000, // simpan ringkasan
