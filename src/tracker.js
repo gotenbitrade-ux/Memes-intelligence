@@ -185,6 +185,7 @@ export function createTracker(cfg) {
       website: s.website || '',
       dexId: s.dexId || '',
       pairUrl: s.pairUrl || '',
+      pairAddress: s.pairAddress || '',
       signalAt: c.signalAt,
       signalLevel: c.signalLevel,
       signalMcap: c.signalMcap,

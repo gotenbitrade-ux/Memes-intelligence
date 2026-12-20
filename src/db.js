@@ -26,6 +26,7 @@ const COLUMNS = [
   'dex_id TEXT',
   'pair_url TEXT',
   'image_url TEXT',
+  'pair_address TEXT', // alamat pool asli (huruf besar-kecil benar) untuk chart
   'signal_at INTEGER',
   'signal_level TEXT',
   'signal_market_cap_usd REAL',
@@ -123,6 +124,7 @@ export function openDb(path) {
         dex_id: m.dexId,
         pair_url: m.pairUrl,
         image_url: m.imageUrl || '',
+        pair_address: m.pairAddress || '',
         signal_at: m.signalAt ?? null,
         signal_level: m.signalLevel ?? null,
         signal_market_cap_usd: m.signalMcap ?? null,

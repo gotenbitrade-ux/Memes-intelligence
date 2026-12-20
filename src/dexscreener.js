@@ -33,6 +33,7 @@ export function toSnapshot(pair) {
     dexId: pair.dexId || '',
     pairCreatedAt: Number(pair.pairCreatedAt) || null,
     pairUrl: pair.url || '',
+    pairAddress: pair.pairAddress || '',
   };
 }
 

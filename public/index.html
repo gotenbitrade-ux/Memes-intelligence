@@ -295,14 +295,15 @@ function coinCard(c) {
 }
 
 // Chart market cap gaya pump.fun: embed GeckoTerminal (gratis) dari pool PumpSwap koin ini
-const pairOf = (c) => { const m = String(c.pair_url || '').match(/solana\/([1-9A-HJ-NP-Za-km-z]{32,44})/); return m ? m[1] : ''; };
+const pairOf = (c) => c.pair_address || '';
 let chartTf = '5m';
 function chartSrc(pair) {
   return `https://www.geckoterminal.com/solana/pools/${pair}?embed=1&info=0&swaps=0&grayscale=0&light_chart=0&chart_type=market_cap&resolution=${chartTf}`;
 }
 function chartHtml(c) {
   const pair = pairOf(c);
-  if (!pair) return '<div class="chartbox empty-chart">Chart belum tersedia (pool belum terbaca).</div>';
+  // Data lama belum punya alamat pool asli: pakai chart DexScreener dulu
+  if (!pair) return c.pair_url ? `<div class="chartbox"><iframe src="${esc(c.pair_url)}?embed=1&theme=dark&trades=0&info=0&chartTheme=dark&chartResolution=5" title="chart" loading="lazy"></iframe></div>` : '<div class="chartbox empty-chart">Chart belum tersedia (pool belum terbaca).</div>';
   return `<div class="chartbox"><iframe id="chartFrame" src="${esc(chartSrc(pair))}" title="chart" loading="lazy" allow="clipboard-write"></iframe></div>
     <div class="tfs" data-pair="${esc(pair)}">${['1m', '5m', '15m', '1h'].map((t) => `<button class="${t === chartTf ? 'on' : ''}" data-tf="${t}">${t}</button>`).join('')}</div>`;
 }
