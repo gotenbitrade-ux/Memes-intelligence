@@ -4,7 +4,7 @@
 import { config as c } from './config.js';
 
 export const CHANGELOG = [
-  ['2026-12-20', 'Batas dev holdings dinaikkan dari 5% ke 10%. Alasan (pemilik): di meme coin orang membeli dalam jumlah supply, 1–2% per wallet itu lumrah; dev ≤ 5% masih wajar untuk distribusi/airdrop. Skor: dev ≤ 5% tetap dapat poin.'],
+  ['2026-12-20', 'Batas dev holdings dinaikkan dari 5% ke 8%. Alasan (pemilik): di meme coin orang membeli dalam jumlah supply, 1–2% per wallet itu lumrah; dev ≤ 5% masih wajar untuk distribusi/airdrop. Skor: dev ≤ 5% tetap dapat poin.'],
   ['2026-12-20', 'Label KUAT / SEDANG / LEMAH dari skor di belakang layar (porsi beli, rata-rata transaksi, likuiditas, volume, holder). Hanya KUAT yang dikirim ke Telegram. Alasan: sinyal sedikit tapi konsisten (target ±2 per hari).'],
   ['2026-12-20', 'Cek holder gratis (RPC Solana) sebelum sinyal: top 10 holder, holder terbesar, dev holdings, bundle (beli di blok sama), wallet diisi dari sumber yang sama (versi gratis bubble map), dan wallet baru. Alasan: banyak sinyal di-rug (MC jatuh ke ±$1K).'],
   ['2026-12-20', 'Saringan pump & dump: koin harus sudah lulus ≥ 15 menit, dan harga 5 menit belum naik > 40% saat sinyal. Alasan: Z3R0C00L dapat sinyal KUAT di umur 6 menit (+52% dalam 5 menit) lalu anjlok.'],
