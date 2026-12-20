@@ -125,7 +125,7 @@ export function openDb(path) {
     // view: signals (default) | live (sedang bersinyal) | all (semua yang dipantau)
     listCoins({ view = 'signals', limit = 100 } = {}) {
       // Koin yang sedang ditandai bot atau likuiditas tipis tidak ditampilkan sama sekali
-      const clean = "(',' || COALESCE(flags, '') || ',') NOT LIKE '%,bot,%' AND (',' || COALESCE(flags, '') || ',') NOT LIKE '%,lowliq,%'";
+      const clean = "mint LIKE '%pump' AND (',' || COALESCE(flags, '') || ',') NOT LIKE '%,bot,%' AND (',' || COALESCE(flags, '') || ',') NOT LIKE '%,lowliq,%'";
       const q = {
         signals: `SELECT * FROM coins WHERE signal_at IS NOT NULL AND ${clean} ORDER BY signal_at DESC LIMIT ?`,
         live: `SELECT * FROM coins WHERE status IN ('strong','candidate') AND ${clean} ORDER BY volume_5m_usd DESC LIMIT ?`,

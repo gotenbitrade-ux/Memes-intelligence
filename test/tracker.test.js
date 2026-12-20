@@ -7,11 +7,11 @@ import { config } from '../src/config.js';
 const base = { buys5m: 0, sells5m: 0, volume5mUsd: 0, liquidityUsd: 30000, priceChange5m: 5, marketCapUsd: 80000 };
 function grad(snap, now = 1000) {
   const t = createTracker(config);
-  t.onMigration({ mint: 'G', txType: 'migrate', pool: 'pump-amm' }, 0);
-  if (snap) t.onSnapshot('G', { ...base, ...snap }, now);
+  t.onMigration({ mint: 'Gpump', txType: 'migrate', pool: 'pump-amm' }, 0);
+  if (snap) t.onSnapshot('Gpump', { ...base, ...snap }, now);
   return t;
 }
-const status = (t) => t.coins.get('G').status;
+const status = (t) => t.coins.get('Gpump').status;
 
 test('koin lulus mulai dipantau tanpa sinyal', () => {
   assert.equal(status(grad(null)), 'watching');
@@ -20,7 +20,7 @@ test('koin lulus mulai dipantau tanpa sinyal', () => {
 test('ramai + transaksi wajar = kandidat kuat', () => {
   const t = grad({ buys5m: 120, sells5m: 40, volume5mUsd: 15000 });
   assert.equal(status(t), 'strong');
-  assert.equal(t.coins.get('G').signalMcap, 80000);
+  assert.equal(t.coins.get('Gpump').signalMcap, 80000);
 });
 
 test('cukup ramai = kandidat', () => {
@@ -31,19 +31,19 @@ test('ribuan transaksi receh = bot, tidak bersinyal', () => {
   // 3000 trx, volume $4.6K -> rata-rata ~$1.5
   const t = grad({ buys5m: 2500, sells5m: 500, volume5mUsd: 4600 });
   assert.equal(status(t), 'watching');
-  assert.ok(t.coins.get('G').flags.includes('bot'));
+  assert.ok(t.coins.get('Gpump').flags.includes('bot'));
 });
 
 test('jual menang = tidak bersinyal + tanda waspada', () => {
   const t = grad({ buys5m: 90, sells5m: 120, volume5mUsd: 20000 });
   assert.equal(status(t), 'watching');
-  assert.ok(t.coins.get('G').flags.includes('sell'));
+  assert.ok(t.coins.get('Gpump').flags.includes('sell'));
 });
 
 test('harga turun = tidak bersinyal', () => {
   const t = grad({ buys5m: 120, sells5m: 40, volume5mUsd: 15000, priceChange5m: -25 });
   assert.equal(status(t), 'watching');
-  assert.ok(t.coins.get('G').flags.includes('dump'));
+  assert.ok(t.coins.get('Gpump').flags.includes('dump'));
 });
 
 test('likuiditas tipis = tidak bersinyal', () => {
@@ -52,8 +52,8 @@ test('likuiditas tipis = tidak bersinyal', () => {
 
 test('sinyal pertama tetap tercatat walau status turun', () => {
   const t = grad({ buys5m: 120, sells5m: 40, volume5mUsd: 15000 }, 1000);
-  t.onSnapshot('G', { ...base, buys5m: 5, sells5m: 30, volume5mUsd: 2000, marketCapUsd: 50000 }, 2000);
-  const m = t.metrics(t.coins.get('G'));
+  t.onSnapshot('Gpump', { ...base, buys5m: 5, sells5m: 30, volume5mUsd: 2000, marketCapUsd: 50000 }, 2000);
+  const m = t.metrics(t.coins.get('Gpump'));
   assert.equal(m.status, 'watching');
   assert.equal(m.signalLevel, 'strong');
   assert.equal(m.signalAt, 1000);
@@ -62,9 +62,9 @@ test('sinyal pertama tetap tercatat walau status turun', () => {
 
 test('kandidat naik jadi kuat dicatat sebagai kuat', () => {
   const t = grad({ buys5m: 40, sells5m: 10, volume5mUsd: 4000 }, 1000);
-  t.onSnapshot('G', { ...base, buys5m: 120, sells5m: 30, volume5mUsd: 15000 }, 2000);
-  assert.equal(t.metrics(t.coins.get('G')).signalLevel, 'strong');
-  assert.equal(t.metrics(t.coins.get('G')).signalAt, 1000);
+  t.onSnapshot('Gpump', { ...base, buys5m: 120, sells5m: 30, volume5mUsd: 15000 }, 2000);
+  assert.equal(t.metrics(t.coins.get('Gpump')).signalLevel, 'strong');
+  assert.equal(t.metrics(t.coins.get('Gpump')).signalAt, 1000);
 });
 
 test('dilepas setelah 24 jam sepi', () => {
@@ -76,8 +76,8 @@ test('dilepas setelah 24 jam sepi', () => {
 
 test('pulih dari database setelah restart', () => {
   const t = createTracker(config);
-  t.restore({ mint: 'R', name: 'Re', symbol: 'RE', created_at: 5, signal_at: 9, signal_level: 'strong', signal_market_cap_usd: 1000, peak_market_cap_usd: 3000, peak_market_cap_at: 10 });
-  const m = t.metrics(t.coins.get('R'));
+  t.restore({ mint: 'Rpump', name: 'Re', symbol: 'RE', created_at: 5, signal_at: 9, signal_level: 'strong', signal_market_cap_usd: 1000, peak_market_cap_usd: 3000, peak_market_cap_at: 10 });
+  const m = t.metrics(t.coins.get('Rpump'));
   assert.equal(m.signalLevel, 'strong');
   assert.equal(m.peakMarketCapUsd, 3000);
   assert.equal(m.graduatedAt, 5);
@@ -106,4 +106,12 @@ test('toSnapshot tahan data kosong', () => {
   const s = toSnapshot({ baseToken: {} });
   assert.equal(s.buys5m, 0);
   assert.equal(s.priceChange5m, null);
+});
+
+test('saham xStock & koin non-pump.fun tidak dipantau', () => {
+  const t = createTracker(config);
+  assert.equal(t.onMigration({ mint: 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh' }, 0), null);
+  t.onMigration({ mint: 'SAHAMpump' }, 0);
+  t.onSnapshot('SAHAMpump', { ...base, name: 'NVIDIA xStock', symbol: 'NVDAx' }, 1);
+  assert.equal(t.coins.size, 0);
 });

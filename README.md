@@ -6,7 +6,7 @@ Mendeteksi koin pump.fun yang **sudah lulus ke PumpSwap** dan **sedang diborong*
 ## Cara kerja (versi gratis, fokus koin yang sudah lulus)
 
 Koin yang baru lahir di pump.fun **tidak** dipantau: terlalu banyak yang palsu (bot bikin ramai, lalu dibuang).
-Yang dipantau hanya koin yang sudah **lulus dari bonding curve ke PumpSwap**.
+Yang dipantau hanya koin pump.fun (alamat berakhiran `pump`) yang sudah **lulus dari bonding curve ke PumpSwap**. Saham tokenisasi (xStock seperti NVDAx) dan koin launchpad lain tidak ikut.
 
 Sumber data gratis, tanpa API key:
 - **PumpPortal** websocket `subscribeMigration`: kabar koin yang lulus.

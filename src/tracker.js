@@ -14,7 +14,7 @@ export function createTracker(cfg) {
   const coins = new Map(); // mint -> state
 
   function add(mint, info = {}, now = Date.now()) {
-    if (!mint || coins.has(mint)) return null;
+    if (!mint || coins.has(mint) || !isPumpFun(mint)) return null;
     const c = {
       mint,
       name: info.name || '',
@@ -73,6 +73,11 @@ export function createTracker(cfg) {
   function onSnapshot(mint, snap, now = Date.now()) {
     const c = coins.get(mint);
     if (!c || !snap) return null;
+    // Saham tokenisasi (xStock, mis. NVDAx) bukan meme coin: lepas.
+    if (isStock(snap)) {
+      coins.delete(mint);
+      return null;
+    }
     c.snap = snap;
     if (snap.name) c.name = snap.name;
     if (snap.symbol) c.symbol = snap.symbol;
@@ -211,6 +216,16 @@ export function createTracker(cfg) {
   }
 
   return { coins, onMigration, onDiscover, restore, onSnapshot, evaluate, metrics, expire, trimToLimit, all };
+}
+
+// Koin asli pump.fun alamatnya berakhiran "pump". Yang lain (saham xStock, launchpad lain) tidak dipantau.
+export function isPumpFun(mint) {
+  return typeof mint === 'string' && mint.endsWith('pump');
+}
+
+export function isStock(snap) {
+  const n = `${snap?.name || ''} ${snap?.symbol || ''}`;
+  return /xstock|tokenized stock/i.test(n);
 }
 
 function round(n) {

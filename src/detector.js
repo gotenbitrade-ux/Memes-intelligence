@@ -17,8 +17,8 @@ const paper = createPaper(store.db, config.paper);
 const smart = createSmart(store.db);
 
 // Pulihkan koin yang masih dalam masa pantau (supaya restart tidak menghapus pantauan)
-// Buang koin "trending" yang bukan pump.fun (sempat masuk sebelum saringan akhiran "pump")
-store.db.exec("UPDATE coins SET status = 'expired' WHERE source = 'trending' AND mint NOT LIKE '%pump'");
+// Buang koin yang bukan pump.fun (saham xStock, launchpad lain) yang sempat masuk
+store.db.exec("UPDATE coins SET status = 'expired' WHERE mint NOT LIKE '%pump' OR name LIKE '%xStock%'");
 const restored = store.loadActive(Date.now() - config.keepWatchingMs);
 for (const row of restored) tracker.restore(row);
 
