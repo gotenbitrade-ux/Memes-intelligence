@@ -36,6 +36,7 @@ const BUCKETS = [
     const p = r.buys5m / t;
     return p < 0.6 ? '55 – 60%' : p < 0.7 ? '60 – 70%' : '> 70%';
   }],
+  ['10 holder teratas', (r) => (r.top10_pct == null ? null : r.top10_pct < 15 ? '< 15%' : r.top10_pct < 25 ? '15 – 25%' : '> 25%')],
   ['Harga 5 menit saat sinyal', (r) => (r.pc5m == null ? null : r.pc5m < 10 ? 'naik < 10%' : r.pc5m < 30 ? 'naik 10 – 30%' : 'naik > 30% (sudah terbang)')],
 ];
 

@@ -27,6 +27,19 @@ export const config = {
   minAgeMinForSignal: 15, // koin yang baru lulus < 15 menit sering dipompa bot lalu dibuang: tunggu dulu
   maxPc5mForSignal: 40, // harga 5 menit sudah naik > 40% = sudah terbang, masuk sekarang telat
 
+  // Cek holder (gratis, RPC Solana) sebelum sinyal dinyalakan: anti rug / bundle / dev.
+  // Koin yang belum dicek atau gagal cek tidak diberi sinyal. Matikan dengan HOLDER_CHECK=0.
+  holders: {
+    enabled: process.env.HOLDER_CHECK !== '0',
+    maxTop10Pct: 30, // 10 wallet terbesar (tanpa pool) pegang > 30% supply = bahaya
+    maxSingleHolderPct: 10, // satu wallet pegang > 10%
+    maxDevPct: 5, // dev masih pegang > 5%
+    maxBundle: 3, // >= 3 holder teratas beli pertama kali di blok yang sama = bundle
+    maxCluster: 3, // >= 3 holder teratas diisi SOL dari wallet yang sama = satu orang
+    maxFreshWallets: 6, // >= 6 dari 10 holder teratas wallet baru (< 24 jam)
+    recheckMs: 10 * 60 * 1000, // hasil cek berlaku 10 menit
+  },
+
   // Jalur kedua: tren 1 jam yang kuat dan stabil (koin trending yang ramai terus,
   // walau 5 menit terakhir sedang jeda). Minimal jadi "kandidat".
   momentum1h: { buys1h: 400, volume1hUsd: 40000, minBuyRatio: 0.55 },

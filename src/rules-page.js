@@ -4,6 +4,7 @@
 import { config as c } from './config.js';
 
 export const CHANGELOG = [
+  ['2026-12-20', 'Cek holder gratis (RPC Solana) sebelum sinyal: top 10 holder, holder terbesar, dev holdings, bundle (beli di blok sama), wallet diisi dari sumber yang sama (versi gratis bubble map), dan wallet baru. Alasan: banyak sinyal di-rug (MC jatuh ke ±$1K).'],
   ['2026-12-20', 'Saringan pump & dump: koin harus sudah lulus ≥ 15 menit, dan harga 5 menit belum naik > 40% saat sinyal. Alasan: Z3R0C00L dapat sinyal KUAT di umur 6 menit (+52% dalam 5 menit) lalu anjlok.'],
   ['2026-12-20', 'Catatan & evaluasi sinyal: tiap sinyal dicatat cirinya dan diikuti hasilnya. Sinyal gagal/kedaluwarsa tidak dihapus, dipindah ke blok "tidak berlaku lagi". Evaluasi harian otomatis tiap 08.47 WIB (hanya usulan).'],
   ['2026-12-20', 'Koin lama (lulus > 24 jam) tidak dipantau dan tidak ditampilkan, walau trending. Umur dicek dari jam pool PumpSwap dibuat.'],
@@ -39,6 +40,16 @@ export function rulesHtml() {
       `Koin sudah lulus ≥ <b>${c.minAgeMinForSignal} menit</b> (koin yang baru lulus sering dipompa bot lalu dibuang).`,
       `Harga 5 menit belum naik lebih dari <b>${c.maxPc5mForSignal}%</b> (sudah terbang = masuk telat).`,
     ]],
+    ['3b. Cek holder sebelum sinyal (gratis, RPC Solana)', [
+      'Dicek hanya untuk koin yang sudah lolos syarat di atas. Selama belum dicek, koin ditandai 🔎 dan <b>belum diberi sinyal</b>. Hasil cek berlaku ' + (c.holders.recheckMs / 60000) + ' menit.',
+      `10 holder teratas (tanpa pool PumpSwap) pegang ≤ <b>${c.holders.maxTop10Pct}%</b> supply.`,
+      `Satu holder terbesar pegang ≤ <b>${c.holders.maxSingleHolderPct}%</b>.`,
+      `Dev (pembuat koin) masih pegang ≤ <b>${c.holders.maxDevPct}%</b>, dan tidak ada ≥ 2 holder teratas yang diisi SOL oleh dev.`,
+      `<b>Bundle</b>: kurang dari ${c.holders.maxBundle} holder teratas yang pertama kali beli di blok yang sama.`,
+      `<b>Sumber SOL sama</b> (versi gratis bubble map): kurang dari ${c.holders.maxCluster} holder teratas yang diisi dari wallet yang sama.`,
+      `<b>Wallet baru</b>: kurang dari ${c.holders.maxFreshWallets} dari 10 holder teratas yang wallet-nya baru (< 24 jam).`,
+      'Batasan: wallet yang sangat ramai (> 1.000 transaksi) tidak bisa dilacak sumbernya; RPC publik kadang sibuk sehingga cek tertunda.',
+    ]],
     ['4. Tingkat sinyal', [
       `🟡 <b>KANDIDAT</b>: lolos saringan, ≥ <b>${c.candidate.buys5m} beli</b> dan volume ≥ <b>${usd(c.candidate.volume5mUsd)}</b> dalam 5 menit.`,
       `🟢 <b>KUAT</b>: lolos saringan, ≥ <b>${c.strong.buys5m} beli</b> dan volume ≥ <b>${usd(c.strong.volume5mUsd)}</b> dalam 5 menit.`,
@@ -50,6 +61,7 @@ export function rulesHtml() {
       `💧 <b>likuiditas tipis</b>: likuiditas < ${usd(c.minLiquidityUsd)}. Koin ini disembunyikan.`,
       '📉 <b>jual menang</b>: transaksi jual lebih banyak dari beli dalam 5 menit.',
       `⚠️ <b>harga turun</b>: harga 5 menit turun ≥ ${Math.abs(c.dumpPct)}%.`,
+      '🔎 <b>cek holder…</b>: sedang/menunggu cek holder. 🛑 <b>holder bahaya</b>: gagal cek holder (alasannya terlihat di panel koin).',
       `⏳ <b>baru lulus, tunggu</b>: umur < ${c.minAgeMinForSignal} menit. 🚀 <b>sudah terbang</b>: harga 5 menit > +${c.maxPc5mForSignal}%.`,
     ]],
     ['6. Evaluasi sinyal', [

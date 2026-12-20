@@ -39,6 +39,7 @@ const COLUMNS = [
   'twitter TEXT',
   'telegram TEXT',
   'website TEXT',
+  'holders_json TEXT', // hasil cek holder (top 10, dev, bundle, cluster)
   'last_active_at INTEGER', // terakhir kali ramai (dasar masa pantau 24 jam)
   'source TEXT', // migration (kabar lulus PumpPortal) | trending (GeckoTerminal)
   'updated_at INTEGER',
@@ -101,12 +102,18 @@ export function openDb(path) {
   const blockStmt = db.prepare('INSERT OR IGNORE INTO blocked (mint, symbol, reason, at) VALUES (?, ?, ?, ?)');
   const expireStmt = db.prepare("UPDATE coins SET status = 'expired' WHERE mint = ?");
 
+  const sigCols = new Set(db.prepare("SELECT name FROM pragma_table_info('signal_log')").all().map((r) => r.name));
+  for (const [n, t] of [['top10_pct', 'REAL'], ['max_holder_pct', 'REAL'], ['dev_pct', 'REAL'], ['bundle_size', 'INTEGER'], ['cluster_size', 'INTEGER'], ['fresh_wallets', 'INTEGER']]) {
+    if (!sigCols.has(n)) db.exec(`ALTER TABLE signal_log ADD COLUMN ${n} ${t}`);
+  }
   const sigInsert = db.prepare(`INSERT OR IGNORE INTO signal_log (mint, symbol, name, image_url, pair_url, pair_address,
     level, best_level, trend1h, source, signal_at, signal_mcap, age_min, buys5m, sells5m, avg_trade, liquidity,
-    vol5m, vol1h, pc5m, pc1h, peak_mcap, peak_at, low_mcap, low_at, last_mcap, last_at)
+    vol5m, vol1h, pc5m, pc1h, peak_mcap, peak_at, low_mcap, low_at, last_mcap, last_at,
+    top10_pct, max_holder_pct, dev_pct, bundle_size, cluster_size, fresh_wallets)
     VALUES (:mint, :symbol, :name, :image_url, :pair_url, :pair_address, :level, :level, :trend1h, :source, :signal_at,
     :signal_mcap, :age_min, :buys5m, :sells5m, :avg_trade, :liquidity, :vol5m, :vol1h, :pc5m, :pc1h,
-    :signal_mcap, :signal_at, :signal_mcap, :signal_at, :signal_mcap, :signal_at)`);
+    :signal_mcap, :signal_at, :signal_mcap, :signal_at, :signal_mcap, :signal_at,
+    :top10_pct, :max_holder_pct, :dev_pct, :bundle_size, :cluster_size, :fresh_wallets)`);
   const sigTrack = db.prepare(`UPDATE signal_log SET
     peak_at = CASE WHEN :mcap > peak_mcap THEN :now ELSE peak_at END,
     peak_mcap = MAX(peak_mcap, :mcap),
@@ -141,6 +148,9 @@ export function openDb(path) {
         buys5m: m.buys5m || 0, sells5m: m.sells5m || 0, avg_trade: t ? (m.volume5mUsd || 0) / t : 0,
         liquidity: m.liquidityUsd || 0, vol5m: m.volume5mUsd || 0, vol1h: m.volume1hUsd || 0,
         pc5m: m.priceChange5m ?? null, pc1h: m.priceChange1h ?? null,
+        top10_pct: m.holders?.top10Pct ?? null, max_holder_pct: m.holders?.maxHolderPct ?? null,
+        dev_pct: m.holders?.devPct ?? null, bundle_size: m.holders?.bundleSize ?? null,
+        cluster_size: m.holders?.clusterSize ?? null, fresh_wallets: m.holders?.freshWallets ?? null,
       });
     },
     // Ikuti hasil sinyal tiap cek harga
@@ -198,6 +208,7 @@ export function openDb(path) {
         twitter: m.twitter || '',
         telegram: m.telegram || '',
         website: m.website || '',
+        holders_json: m.holders ? JSON.stringify({ ...m.holders, bad: m.holderBad || [] }) : null,
         last_active_at: m.lastActiveAt ?? null,
         source: m.source || 'migration',
         updated_at: Date.now(),

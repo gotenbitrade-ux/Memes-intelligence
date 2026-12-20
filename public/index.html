@@ -134,6 +134,12 @@
   .subtabs button.on { color:var(--text); border-bottom-color:var(--text); } .subtabs small { color:var(--dim2); font-size:12px; }
   .rr .pnl { font-size:16px; font-weight:800; } .rr .pp { font-size:12px; font-weight:700; padding:2px 8px; border-radius:7px; background:var(--green-d); }
   .rr .pp.down { background:var(--red-d); }
+  .audit { background:var(--card2); border:1px solid var(--line); border-radius:14px; padding:12px; margin:12px 0; }
+  .audit h4 { margin:0 0 8px; font-size:14px; } .audit h4 small { color:var(--dim2); font-weight:500; }
+  .agrid { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; }
+  .agrid div { background:var(--card); border-radius:10px; padding:8px; text-align:center; }
+  .agrid span { display:block; color:var(--dim); font-size:10px; } .agrid b { font-size:15px; }
+  .agrid .ok b { color:var(--green); } .agrid .bad b { color:var(--red); }
   .rulesbtn { font-size:18px; padding:4px 6px; border:1px solid var(--line); border-radius:9px; line-height:1.2; }
   .sect { margin:22px 0 6px; }
   .sect h3 { margin:0 0 4px; font-size:15px; } .sect h3 small { color:var(--dim); font-weight:600; }
@@ -221,7 +227,7 @@ try { pin = localStorage.getItem('paperPin') || ''; } catch {}
 
 const $ = (id) => document.getElementById(id);
 const label = { strong:'KUAT', candidate:'KANDIDAT', watching:'DIPANTAU', expired:'SELESAI' };
-const flagText = { sell:'📉 jual menang', dump:'⚠️ harga turun', trend1h:'🔥 tren 1 jam', fresh:'⏳ baru lulus, tunggu', late:'🚀 sudah terbang' };
+const flagText = { sell:'📉 jual menang', dump:'⚠️ harga turun', trend1h:'🔥 tren 1 jam', fresh:'⏳ baru lulus, tunggu', late:'🚀 sudah terbang', checking:'🔎 cek holder…', holders:'🛑 holder bahaya' };
 
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 const usd = (n) => { n = Number(n) || 0; const a = Math.abs(n); return a >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : a >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : n.toFixed(0); };
@@ -394,6 +400,26 @@ function paperEvalBlock(p) {
     ${rowsDef.map(([k, fn]) => `<tr><td style="text-align:left">${k}</td><td>${fn(p.profit)}</td><td>${fn(p.loss)}</td></tr>`).join('')}</table></div>`;
 }
 
+// Audit holder (gaya pump.fun): hasil cek gratis lewat RPC Solana
+function auditHtml(c) {
+  let h = null;
+  try { h = c.holders_json ? JSON.parse(c.holders_json) : null; } catch {}
+  if (!h) return '<div class="audit"><h4>Audit holder</h4><p class="note">Belum dicek. Holder dicek otomatis saat koin hampir bersinyal.</p></div>';
+  const lim = { top10: 30, max: 10, dev: 5 };
+  const cell = (k, v, bad) => `<div class="${bad ? 'bad' : 'ok'}"><span>${k}</span><b>${v}</b></div>`;
+  return `<div class="audit"><h4>Audit holder <small>dicek ${hhmm(h.at)}</small></h4>
+    <div class="agrid">
+      ${cell('10 holder teratas', h.top10Pct + '%', h.top10Pct > lim.top10)}
+      ${cell('Holder terbesar', h.maxHolderPct + '%', h.maxHolderPct > lim.max)}
+      ${cell('Dev holdings', h.devPct == null ? '-' : h.devPct + '%', h.devPct > lim.dev)}
+      ${cell('Bundle (blok sama)', h.bundleSize + ' wallet', h.bundleSize >= 3)}
+      ${cell('Sumber SOL sama', h.clusterSize + ' wallet', h.clusterSize >= 3)}
+      ${cell('Wallet baru', h.freshWallets + '/' + h.holdersChecked, h.freshWallets >= 6)}
+    </div>
+    ${(h.bad || []).length ? `<div class="flags" style="margin-top:8px">${h.bad.map((b) => `<span class="flag">🛑 ${esc(b)}</span>`).join('')}</div>` : '<p class="note">✅ Lolos cek holder.</p>'}
+  </div>`;
+}
+
 function sheetHtml(c) {
   const peak = c.peak_market_cap_usd || 0, now = c.market_cap_usd || 0, sig = c.signal_market_cap_usd;
   const fromPeak = peak ? ((now - peak) / peak) * 100 : null;
@@ -407,6 +433,7 @@ function sheetHtml(c) {
       <div class="mc">MC <b>$${usd(now)}</b> <span class="${cls(c.price_change_5m)}">${pct(c.price_change_5m)} 5m</span></div></div>
       <span class="badge b-${esc(c.status)}">${label[c.status] || esc(c.status)}</span></div>
     ${chartHtml(c)}
+    ${auditHtml(c)}
     <div class="links">
       <a class="lnk" href="${esc(link)}" target="_blank" rel="noopener">📊 DexScreener</a>
       <a class="lnk" href="https://pump.fun/coin/${esc(c.mint)}" target="_blank" rel="noopener">💊 pump.fun</a>

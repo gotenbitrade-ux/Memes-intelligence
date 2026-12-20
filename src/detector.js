@@ -10,6 +10,7 @@ import { fetchSnapshots } from './dexscreener.js';
 import { createPaper } from './paper.js';
 import { createSmart } from './smart.js';
 import { discoverTrending } from './discover.js';
+import { checkHolders, makeRpc } from './holders.js';
 
 const store = openDb(config.dbPath);
 const tracker = createTracker(config);
@@ -124,6 +125,31 @@ async function poll() {
 }
 setInterval(poll, config.pollMs);
 setTimeout(poll, 5000);
+
+// Cek holder (gratis, RPC Solana) untuk koin yang hampir bersinyal. Satu koin per giliran.
+const holderRpc = makeRpc();
+let checkingHolders = false;
+async function holderWorker() {
+  if (checkingHolders || !config.holders?.enabled) return;
+  const now = Date.now();
+  const c = [...tracker.coins.values()].find((x) => x.needHolderCheck && !(x.holderRetryAt > now));
+  if (!c) return;
+  checkingHolders = true;
+  c.needHolderCheck = false;
+  try {
+    const pair = c.snap?.pairAddress || '';
+    const h = await checkHolders(c.mint, pair, { rpc: holderRpc });
+    c.holders = h;
+    log(`holders ${c.symbol} top10=${h.top10Pct}% max=${h.maxHolderPct}% dev=${h.devPct}% bundle=${h.bundleSize} cluster=${h.clusterSize} devFunded=${h.devFunded} fresh=${h.freshWallets}/${h.holdersChecked}`);
+    if (c.snap) tracker.onSnapshot(c.mint, c.snap);
+  } catch (e) {
+    log('holders error', c.symbol, e?.message || e);
+    c.holderRetryAt = Date.now() + 60000;
+  } finally {
+    checkingHolders = false;
+  }
+}
+setInterval(holderWorker, 3000);
 
 // Cari koin trending di PumpSwap (GeckoTerminal, gratis), termasuk yang lulus sebelum mesin menyala.
 let discovering = false;

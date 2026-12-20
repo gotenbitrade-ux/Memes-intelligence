@@ -1,3 +1,5 @@
+import { judgeHolders } from './holders.js';
+
 // Otak penilai. Tidak tahu apa-apa soal websocket, API, atau database,
 // jadi gampang dites pakai data palsu.
 //
@@ -33,6 +35,7 @@ export function createTracker(cfg) {
       lastActiveAt: info.lastActiveAt || now,
       source: info.source || 'migration',
       flags: [],
+      holders: info.holders || null,
     };
     coins.set(mint, c);
     return c;
@@ -65,6 +68,7 @@ export function createTracker(cfg) {
       peakMcap: row.peak_market_cap_usd,
       peakMcapAt: row.peak_market_cap_at,
       lastActiveAt: row.last_active_at || row.created_at,
+      holders: row.holders_json ? safeJson(row.holders_json) : null,
       source: row.source || 'migration',
     });
   }
@@ -146,6 +150,24 @@ export function createTracker(cfg) {
       }
     }
 
+    // Cek holder: sinyal hanya kalau holder sudah dicek dan lolos
+    const hc = cfg.holders;
+    c.holderBad = null;
+    if (hc?.enabled && level !== 'watching') {
+      if (!c.holders || now - c.holders.at > hc.recheckMs) c.needHolderCheck = true;
+      if (!c.holders) {
+        c.flags.push('checking');
+        level = 'watching';
+      } else {
+        const bad = judgeHolders(c.holders, hc);
+        if (bad.length) {
+          c.flags.push('holders');
+          c.holderBad = bad;
+          level = 'watching';
+        }
+      }
+    }
+
     c.status = level;
     if (level !== 'watching') {
       const upgrade = c.signalLevel !== 'strong' && level === 'strong';
@@ -199,6 +221,8 @@ export function createTracker(cfg) {
       peakMarketCapAt: c.peakMcapAt,
       lastActiveAt: c.lastActiveAt,
       source: c.source,
+      holders: c.holders || null,
+      holderBad: c.holderBad || null,
     };
   }
 
@@ -251,6 +275,14 @@ export function isPumpFun(mint) {
 export function isStock(snap) {
   const n = `${snap?.name || ''} ${snap?.symbol || ''}`;
   return /xstock|tokenized stock/i.test(n);
+}
+
+function safeJson(s) {
+  try {
+    return JSON.parse(s);
+  } catch {
+    return null;
+  }
 }
 
 function round(n) {

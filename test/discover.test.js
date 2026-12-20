@@ -29,7 +29,7 @@ test('GeckoTerminal: gabung tanpa dobel, tahan error', async () => {
 });
 
 test('koin lama (lulus > 24 jam) tidak dipantau walau trending', () => {
-  const t = createTracker({ ...config, minAgeMinForSignal: 0 });
+  const t = createTracker({ ...config, minAgeMinForSignal: 0, holders: { enabled: false } });
   const H = 3600e3;
   assert.equal(t.onDiscover({ mint: 'OLDpump', graduatedAt: 0 }, 48 * H), null);
   assert.equal(t.onDiscover({ mint: 'NOAGEpump' }, 48 * H), null);
@@ -41,7 +41,7 @@ test('koin lama (lulus > 24 jam) tidak dipantau walau trending', () => {
 });
 
 test('kabar lulus palsu: DexScreener bilang pool sudah tua = dilepas', () => {
-  const t = createTracker({ ...config, minAgeMinForSignal: 0 });
+  const t = createTracker({ ...config, minAgeMinForSignal: 0, holders: { enabled: false } });
   const H = 3600e3;
   t.onMigration({ mint: 'TUApump' }, 100 * H);
   assert.equal(t.onSnapshot('TUApump', { buys5m: 50, sells5m: 1, volume5mUsd: 9000, liquidityUsd: 30000, dexId: 'pumpswap', pairCreatedAt: 10 * H }, 100 * H), null);
@@ -49,14 +49,14 @@ test('kabar lulus palsu: DexScreener bilang pool sudah tua = dilepas', () => {
 });
 
 test('harga 5 menit datar tetap boleh bersinyal', () => {
-  const t = createTracker({ ...config, minAgeMinForSignal: 0 });
+  const t = createTracker({ ...config, minAgeMinForSignal: 0, holders: { enabled: false } });
   t.onMigration({ mint: 'Fpump' }, 0);
   t.onSnapshot('Fpump', { buys5m: 50, sells5m: 10, volume5mUsd: 4000, liquidityUsd: 30000, priceChange5m: -1 }, 1);
   assert.equal(t.coins.get('Fpump').status, 'candidate');
 });
 
 test('tren 1 jam kuat = kandidat walau 5 menit sepi', () => {
-  const t = createTracker({ ...config, minAgeMinForSignal: 0 });
+  const t = createTracker({ ...config, minAgeMinForSignal: 0, holders: { enabled: false } });
   t.onMigration({ mint: 'Mpump' }, 0);
   t.onSnapshot('Mpump', { buys5m: 12, sells5m: 8, volume5mUsd: 900, buys1h: 600, sells1h: 300, volume1hUsd: 60000, liquidityUsd: 40000, priceChange5m: 1, priceChange1h: 35 }, 1);
   const c = t.coins.get('Mpump');
@@ -65,7 +65,7 @@ test('tren 1 jam kuat = kandidat walau 5 menit sepi', () => {
 });
 
 test('tren 1 jam tapi harga sejam turun = tidak bersinyal', () => {
-  const t = createTracker({ ...config, minAgeMinForSignal: 0 });
+  const t = createTracker({ ...config, minAgeMinForSignal: 0, holders: { enabled: false } });
   t.onMigration({ mint: 'Dpump' }, 0);
   t.onSnapshot('Dpump', { buys5m: 12, sells5m: 8, volume5mUsd: 900, buys1h: 600, sells1h: 300, volume1hUsd: 60000, liquidityUsd: 40000, priceChange5m: 1, priceChange1h: -10 }, 1);
   assert.equal(t.coins.get('Dpump').status, 'watching');

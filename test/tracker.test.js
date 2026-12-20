@@ -6,7 +6,7 @@ import { config } from '../src/config.js';
 
 const base = { buys5m: 0, sells5m: 0, volume5mUsd: 0, liquidityUsd: 30000, priceChange5m: 5, marketCapUsd: 80000 };
 function grad(snap, now = 1000) {
-  const t = createTracker({ ...config, minAgeMinForSignal: 0 });
+  const t = createTracker({ ...config, minAgeMinForSignal: 0, holders: { enabled: false } });
   t.onMigration({ mint: 'Gpump', txType: 'migrate', pool: 'pump-amm' }, 0);
   if (snap) t.onSnapshot('Gpump', { ...base, ...snap }, now);
   return t;
@@ -75,7 +75,7 @@ test('dilepas setelah 24 jam sepi', () => {
 });
 
 test('pulih dari database setelah restart', () => {
-  const t = createTracker({ ...config, minAgeMinForSignal: 0 });
+  const t = createTracker({ ...config, minAgeMinForSignal: 0, holders: { enabled: false } });
   t.restore({ mint: 'Rpump', name: 'Re', symbol: 'RE', created_at: 5, signal_at: 9, signal_level: 'strong', signal_market_cap_usd: 1000, peak_market_cap_usd: 3000, peak_market_cap_at: 10 });
   const m = t.metrics(t.coins.get('Rpump'));
   assert.equal(m.signalLevel, 'strong');
@@ -109,7 +109,7 @@ test('toSnapshot tahan data kosong', () => {
 });
 
 test('saham xStock & koin non-pump.fun tidak dipantau', () => {
-  const t = createTracker({ ...config, minAgeMinForSignal: 0 });
+  const t = createTracker({ ...config, minAgeMinForSignal: 0, holders: { enabled: false } });
   assert.equal(t.onMigration({ mint: 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh' }, 0), null);
   t.onMigration({ mint: 'SAHAMpump' }, 0);
   t.onSnapshot('SAHAMpump', { ...base, name: 'NVIDIA xStock', symbol: 'NVDAx' }, 1);
@@ -117,7 +117,7 @@ test('saham xStock & koin non-pump.fun tidak dipantau', () => {
 });
 
 test('koin yang ditandai bot dikeluarkan & tidak bisa masuk lagi', () => {
-  const t = createTracker({ ...config, minAgeMinForSignal: 0 });
+  const t = createTracker({ ...config, minAgeMinForSignal: 0, holders: { enabled: false } });
   t.onMigration({ mint: 'BOTpump' }, 0);
   t.block('BOTpump');
   assert.equal(t.coins.size, 0);
@@ -126,7 +126,7 @@ test('koin yang ditandai bot dikeluarkan & tidak bisa masuk lagi', () => {
 });
 
 test('koin baru lulus < 15 menit & harga sudah terbang tidak bersinyal', () => {
-  const t = createTracker(config);
+  const t = createTracker({ ...config, holders: { enabled: false } });
   const M = 60000;
   t.onMigration({ mint: 'FRpump' }, 0);
   t.onSnapshot('FRpump', { ...base, buys5m: 500, sells5m: 300, volume5mUsd: 30000, priceChange5m: 20 }, 6 * M);
