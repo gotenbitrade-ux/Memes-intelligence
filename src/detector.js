@@ -10,6 +10,7 @@ const tracker = createTracker(config);
 let ws = null;
 let reconnectDelay = 1000;
 let counters = { newTokens: 0, trades: 0 };
+const debugSeen = {};
 
 function log(...args) {
   console.log(new Date().toISOString(), ...args);
@@ -50,6 +51,11 @@ function connect() {
     } catch {
       return;
     }
+    // Diagnosa: catat beberapa contoh pesan per jenis, supaya kelihatan bentuk data aslinya
+    const kind = ev?.txType || (ev?.mint ? 'mint-no-txType' : 'other');
+    debugSeen[kind] = (debugSeen[kind] || 0) + 1;
+    if (debugSeen[kind] <= 3) log('sample', kind, JSON.stringify(ev).slice(0, 400));
+
     if (!ev || !ev.mint) return; // pesan konfirmasi langganan, dll.
 
     if (ev.txType === 'create') {
@@ -96,7 +102,7 @@ setInterval(() => {
   unsubscribe([...release, ...trimmed]);
 
   store.saveStat(counters.newTokens, counters.trades, tracker.coins.size);
-  log(`tick: new=${counters.newTokens} trades=${counters.trades} watching=${tracker.coins.size}`);
+  log(`tick: new=${counters.newTokens} trades=${counters.trades} watching=${tracker.coins.size} seen=${JSON.stringify(debugSeen)}`);
   counters = { newTokens: 0, trades: 0 };
 }, config.tickMs);
 
