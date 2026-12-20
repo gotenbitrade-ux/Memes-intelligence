@@ -169,9 +169,10 @@ export function learningHtml({ cfg, usage, metrics, lessons, reports, journal, o
   .flags { display:flex; flex-wrap:wrap; gap:5px; } .flags span { font-size:11px; padding:2px 8px; border-radius:999px; background:var(--red-d); color:var(--red); }
   .acts { display:flex; gap:6px; margin-top:6px; } .acts button { border:1px solid var(--line); background:var(--card2); color:var(--text); border-radius:8px; padding:4px 10px; font:inherit; font-size:12px; cursor:pointer; }
   .hp { background:var(--card2); border:1px solid var(--line); border-radius:12px; padding:11px; display:flex; flex-direction:column; gap:6px; } .hp.closed { opacity:.85; }
+  .dl { display:inline-block; margin-top:10px; background:var(--green); color:#06130c; font-weight:800; text-decoration:none; padding:9px 16px; border-radius:10px; }
   .lnks { font-size:11px; color:var(--dim2); } .lnks a { color:var(--dim); text-decoration:none; }
 </style></head><body>
-<div class="top"><a href="/" aria-label="kembali">‹</a><div><b>📚 Learning Center</b><small>Pusat belajar & jurnal juri AI · Claude Haiku 5.5</small></div><a class="rl" href="/aturan" title="Aturan detektor">📖</a></div>
+<div class="top"><a href="/" aria-label="kembali">‹</a><div><b>📚 Learning Center</b><small>Pusat belajar & jurnal juri AI · Claude Haiku 5.5</small></div><a class="rl" href="/api/belajar/export" title="Unduh data belajar">⬇️</a><a class="rl" style="margin-left:0" href="/aturan" title="Aturan detektor">📖</a></div>
 <main>
 
 <section>
@@ -224,6 +225,12 @@ ${haikuPaperSection(hp, cfg)}
     <button data-f="terlewat">😬 Terlewat (≥ ${cfg.missedMult}x) <small>${missedN}</small></button>
   </div>
   ${journal.length ? `<div class="jl" id="jl">${journal.map((j) => journalCard(j, cfg)).join('')}</div>` : '<div class="empty">Jurnal masih kosong. Setelah Haiku aktif, setiap koin yang ia nilai muncul di sini beserta alasannya.</div>'}
+</section>
+
+<section>
+  <h2>⬇️ Unduh data belajar</h2>
+  <p class="note">Satu file berisi semua jurnal, pelajaran, evaluasi harian, paper trade Haiku & milikmu, dan catatan sinyal. Simpan sebagai cadangan. Kalau nanti juri diganti model lain (mis. Opus), datanya tetap di database dan langsung dilanjutkan; file ini juga bisa diberikan ke model lain sebagai pengalaman awal. API key tidak ikut di file.</p>
+  <a class="dl" href="/api/belajar/export">⬇️ Unduh data (JSON)</a>
 </section>
 
 <section>

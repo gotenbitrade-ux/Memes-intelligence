@@ -8,7 +8,7 @@ import { createPaper } from './paper.js';
 import { fetchSnapshots } from './dexscreener.js';
 import { createSmart, resolveWallet } from './smart.js';
 import { outcome, summarize, maxMult } from './evaluate.js';
-import { rulesHtml } from './rules-page.js';
+import { rulesHtml, CHANGELOG } from './rules-page.js';
 import { createSmartCoins, judgeSmartCoin } from './smartcoins.js';
 import { createHaikuStore } from './haiku-store.js';
 import { learningHtml } from './learning-page.js';
@@ -49,6 +49,16 @@ createServer(async (req, res) => {
       if (url.pathname === '/api/summary') return json(res, { ...store.summary(), version: VERSION });
       if (url.pathname === '/api/smart') return json(res, smart.list());
       if (url.pathname === '/api/paper') return json(res, { summary: paper.summary(), positions: paper.list(), pin: !!PIN });
+      if (url.pathname === '/api/belajar/export') {
+        // Unduh semua data belajar (tanpa API key) untuk cadangan atau untuk model AI berikutnya
+        const day = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+        res.writeHead(200, {
+          'content-type': 'application/json; charset=utf-8',
+          'content-disposition': `attachment; filename="meme-intelligence-belajar-${day}.json"`,
+          'cache-control': 'no-store',
+        });
+        return res.end(JSON.stringify(exportData(), null, 1));
+      }
       if (url.pathname === '/belajar') {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
         return res.end(learningView());
@@ -161,6 +171,26 @@ function signalsView() {
     paperEval,
     invalid: rows.filter((r) => r.invalid),
     eval: summarize(rows.filter((r) => !r.is_blocked)),
+  };
+}
+
+// Semua data belajar dalam satu file. Format ini bisa dibaca model AI lain (mis. Opus) sebagai
+// pengalaman awal: jurnal keputusan, pelajaran, evaluasi harian, paper trade Haiku & manual, catatan sinyal.
+function exportData() {
+  const all = (sql) => store.db.prepare(sql).all();
+  return {
+    format: 'meme-intelligence-belajar/1',
+    exported_at: new Date().toISOString(),
+    model: config.haiku.model,
+    catatan: 'Data belajar juri AI MEME INTELLIGENCE. Pelajaran berstatus "aktif" sudah disetujui pemilik. Jurnal berisi penilaian, alasan, dan hasil harga setelahnya (peak/low/last MC).',
+    aturan: { haiku: config.haiku, detektor_changelog: CHANGELOG },
+    pelajaran: haiku.lessons(),
+    evaluasi_harian: haiku.reports(1000),
+    jurnal: haiku.journal({ limit: 100000 }),
+    paper_trade_haiku: { ringkasan: haikuPaper.summary(), posisi: all('SELECT * FROM haiku_paper_positions ORDER BY opened_at') },
+    paper_trade_manual: { ringkasan: paper.summary(), posisi: all('SELECT * FROM paper_positions ORDER BY opened_at') },
+    catatan_sinyal_detektor: store.signalLog(),
+    pemakaian: all('SELECT * FROM haiku_usage ORDER BY ts'),
   };
 }
 
