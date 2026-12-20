@@ -84,6 +84,8 @@ export function coinPayload(m, smartList = []) {
 
 export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY, fetchImpl = fetch, log = console.log }) {
   const inFlight = new Set();
+  const attempts = new Map(); // mint -> jumlah percobaan gagal (maks 2, supaya error tidak diulang terus)
+  let busy = Promise.resolve(); // satu panggilan juri pada satu waktu, supaya batas harian tidak terlewati
   let evaluating = false;
 
   async function call(kind, system, user, maxTokens) {
@@ -93,7 +95,7 @@ export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY
         method: 'POST',
         signal: AbortSignal.timeout(45000),
         headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-        body: JSON.stringify({ model: cfg.model, max_tokens: maxTokens, system, messages: [{ role: 'user', content: user }] }),
+        body: JSON.stringify({ model: cfg.model, max_tokens: maxTokens, thinking: { type: 'disabled' }, system, messages: [{ role: 'user', content: user }] }),
       });
       body = await res.json();
     } catch (e) {
@@ -107,7 +109,12 @@ export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY
       throw new Error(body?.error?.message || 'HTTP ' + res.status);
     }
     store.logUsage(kind, inTok, outTok, true);
-    return (body.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
+    const text = (body.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
+    if (!text.includes('{')) {
+      const types = (body.content || []).map((c) => c.type).join(',');
+      throw new Error(`jawaban bukan JSON (stop=${body.stop_reason}, isi=${types || 'kosong'}, teks="${text.slice(0, 120)}")`);
+    }
+    return text;
   }
 
   function lessonsText(lessons) {
@@ -118,12 +125,24 @@ export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY
   async function judge(m, smartList = []) {
     if (!cfg.enabled || !apiKey || !m?.mint) return null;
     if (inFlight.has(m.mint) || store.hasJudged(m.mint)) return null;
-    if (store.overBudget()) return null;
+    if ((attempts.get(m.mint) || 0) >= 2) return null;
+    // Hanya sinyal yang masih segar: koin yang bersinyal berjam-jam lalu tidak dinilai (datanya sudah basi)
+    if (m.signalAt && Date.now() - m.signalAt > cfg.maxSignalAgeMs) return null;
     inFlight.add(m.mint);
+    const run = busy.then(() => judgeNow(m, smartList));
+    busy = run.catch(() => {});
+    return run;
+  }
+
+  async function judgeNow(m, smartList) {
+    if (store.overBudget() || store.hasJudged(m.mint)) {
+      inFlight.delete(m.mint);
+      return null;
+    }
     try {
       const lessons = store.activeLessons();
       const system = JUDGE_SYSTEM + '\n\nPelajaran aktif dari evaluasi sebelumnya (pakai sebagai pertimbangan):\n' + lessonsText(lessons);
-      const text = await call('juri', system, 'Data koin (JSON):\n' + JSON.stringify(coinPayload(m, smartList)), 400);
+      const text = await call('juri', system, 'Data koin (JSON):\n' + JSON.stringify(coinPayload(m, smartList)), 800);
       const j = parseJson(text);
       let verdict = String(j.label || '').toLowerCase();
       if (!['kuat', 'sedang', 'lemah', 'tolak'].includes(verdict)) verdict = 'tolak';
@@ -137,6 +156,7 @@ export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY
       log(`[HAIKU] ${m.symbol} ${verdict.toUpperCase()} · ${j.setup || ''}`);
       return verdict;
     } catch (e) {
+      attempts.set(m.mint, (attempts.get(m.mint) || 0) + 1);
       log('haiku judge error', m.symbol, e?.message || e);
       return null;
     } finally {

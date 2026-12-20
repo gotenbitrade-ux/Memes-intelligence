@@ -112,3 +112,20 @@ test('evaluasi harian: laporan, usulan pelajaran hanya kalau sampel cukup, setuj
   assert.equal(h.reports()[0].proposals[0], 'bundle max 2');
   assert.deepEqual(parseJson('x {"a":1} y'), { a: 1 });
 });
+
+test('juri: panggilan berurutan (tidak serentak), gagal maks 2x per koin, sinyal basi dilewati', async () => {
+  const cfg = { ...config.haiku, enabled: true, maxCallsPerDay: 3 };
+  const h = createHaikuStore(new DatabaseSync(':memory:'), cfg);
+  const f = fakeApi('rusak');
+  const j = createJudge({ store: h, cfg, apiKey: 'x', fetchImpl: f, log: () => {} });
+  await Promise.all(['A', 'B', 'C', 'D', 'E'].map((x) => j.judge({ ...coin, mint: x + 'pump' })));
+  assert.equal(f.calls.length, 3); // batas 3 tidak terlewati walau 5 koin datang bersamaan
+  assert.equal(f.calls[0].thinking.type, 'disabled');
+  const g = fakeApi('rusak');
+  const h2 = createHaikuStore(new DatabaseSync(':memory:'), { ...cfg, maxCallsPerDay: 99 });
+  const j2 = createJudge({ store: h2, cfg: { ...cfg, maxCallsPerDay: 99 }, apiKey: 'x', fetchImpl: g, log: () => {} });
+  for (let i = 0; i < 4; i++) await j2.judge(coin);
+  assert.equal(g.calls.length, 2);
+  assert.equal(await j2.judge({ ...coin, mint: 'Old', signalAt: Date.now() - 3 * 3600e3 }), null);
+  assert.equal(g.calls.length, 2);
+});
