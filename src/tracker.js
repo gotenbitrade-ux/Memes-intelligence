@@ -1,4 +1,6 @@
 import { judgeHolders } from './holders.js';
+import { scoreCoin } from './score.js';
+const TIER_RANK = { lemah: 1, sedang: 2, kuat: 3 };
 
 // Otak penilai. Tidak tahu apa-apa soal websocket, API, atau database,
 // jadi gampang dites pakai data palsu.
@@ -36,6 +38,7 @@ export function createTracker(cfg) {
       source: info.source || 'migration',
       flags: [],
       holders: info.holders || null,
+      bestTier: info.bestTier || null,
     };
     coins.set(mint, c);
     return c;
@@ -69,6 +72,7 @@ export function createTracker(cfg) {
       peakMcapAt: row.peak_market_cap_at,
       lastActiveAt: row.last_active_at || row.created_at,
       holders: row.holders_json ? safeJson(row.holders_json) : null,
+      bestTier: row.best_tier || null,
       source: row.source || 'migration',
     });
   }
@@ -171,6 +175,16 @@ export function createTracker(cfg) {
     }
 
     c.status = level;
+    // Skor di belakang layar -> label KUAT / SEDANG / LEMAH
+    if (level !== 'watching') {
+      const sc = scoreCoin(s, { level, trend1h: c.flags.includes('trend1h'), holders: c.holders });
+      c.score = sc.score;
+      c.tier = sc.tier;
+      c.scoreWhy = sc.why;
+      if (!c.bestTier || TIER_RANK[sc.tier] > TIER_RANK[c.bestTier]) c.bestTier = sc.tier;
+    } else {
+      c.tier = null;
+    }
     if (level !== 'watching') {
       const upgrade = c.signalLevel !== 'strong' && level === 'strong';
       if (!c.signalAt) {
@@ -225,6 +239,10 @@ export function createTracker(cfg) {
       source: c.source,
       holders: c.holders || null,
       holderBad: c.holderBad || null,
+      score: c.score ?? null,
+      tier: c.tier || null,
+      bestTier: c.bestTier || null,
+      scoreWhy: c.scoreWhy || [],
     };
   }
 

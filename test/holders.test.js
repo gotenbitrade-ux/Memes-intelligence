@@ -82,3 +82,13 @@ test('holder gagal dicek (mode longgar) = sinyal jalan dengan tanda peringatan',
   assert.equal(c.status, 'strong');
   assert.ok(c.flags.includes('nocheck'));
 });
+
+test('skor -> label: holder sehat + ramai = KUAT, tanpa cek holder maksimal SEDANG', async () => {
+  const { scoreCoin } = await import('../src/score.js');
+  const s = { buys5m: 150, sells5m: 30, volume5mUsd: 15000, liquidityUsd: 60000, priceChange5m: 8 };
+  const good = { top10Pct: 12, bundleSize: 1, clusterSize: 1, devPct: 0, freshWallets: 1 };
+  assert.equal(scoreCoin(s, { level: 'strong', holders: good }).tier, 'kuat');
+  assert.equal(scoreCoin(s, { level: 'strong', holders: { unchecked: true } }).tier, 'sedang');
+  const weak = { buys5m: 35, sells5m: 25, volume5mUsd: 1600, liquidityUsd: 12000, priceChange5m: 30 };
+  assert.equal(scoreCoin(weak, { level: 'candidate', holders: { top10Pct: 28, bundleSize: 2, clusterSize: 2, devPct: 4, freshWallets: 5 } }).tier, 'lemah');
+});

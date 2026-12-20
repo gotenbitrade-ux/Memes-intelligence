@@ -78,7 +78,7 @@ createServer(async (req, res) => {
         const coin = store.getCoin(String(body.mint || ''));
         if (!coin) return json(res, { error: 'Koin tidak ada di daftar pantau.' }, 400);
         await refreshPrice(coin.mint);
-        return json(res, paper.buy({ mint: coin.mint, symbol: coin.symbol, name: coin.name, signalLevel: coin.signal_level || coin.status, pairUrl: coin.pair_url }, body.usd));
+        return json(res, paper.buy({ mint: coin.mint, symbol: coin.symbol, name: coin.name, signalLevel: coin.best_tier || coin.tier || coin.signal_level || coin.status, pairUrl: coin.pair_url }, body.usd));
       }
       if (url.pathname === '/api/paper/sell') {
         const pos = paper.list().find((p) => p.id === Number(body.id));

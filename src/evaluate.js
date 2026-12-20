@@ -25,6 +25,7 @@ export function pctFrom(sig, v) {
 
 // Kelompok ciri sinyal, untuk melihat mana yang sering gagal
 const BUCKETS = [
+  ['Label sinyal', (r) => (r.best_tier ? { kuat: 'KUAT', sedang: 'SEDANG', lemah: 'LEMAH' }[r.best_tier] : null)],
   ['Jenis sinyal', (r) => (r.trend1h ? '🔥 Tren 1 jam' : r.level === 'strong' ? 'KUAT' : 'KANDIDAT')],
   ['Umur koin saat sinyal', (r) => (r.age_min == null ? null : r.age_min < 30 ? '< 30 menit' : r.age_min < 120 ? '30 menit – 2 jam' : '> 2 jam')],
   ['MC saat sinyal', (r) => (!r.signal_mcap ? null : r.signal_mcap < 50e3 ? '< $50K' : r.signal_mcap < 200e3 ? '$50K – $200K' : '> $200K')],

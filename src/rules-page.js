@@ -4,6 +4,7 @@
 import { config as c } from './config.js';
 
 export const CHANGELOG = [
+  ['2026-12-20', 'Label KUAT / SEDANG / LEMAH dari skor di belakang layar (porsi beli, rata-rata transaksi, likuiditas, volume, holder). Hanya KUAT yang dikirim ke Telegram. Alasan: sinyal sedikit tapi konsisten (target ±2 per hari).'],
   ['2026-12-20', 'Cek holder gratis (RPC Solana) sebelum sinyal: top 10 holder, holder terbesar, dev holdings, bundle (beli di blok sama), wallet diisi dari sumber yang sama (versi gratis bubble map), dan wallet baru. Alasan: banyak sinyal di-rug (MC jatuh ke ±$1K).'],
   ['2026-12-20', 'Saringan pump & dump: koin harus sudah lulus ≥ 15 menit, dan harga 5 menit belum naik > 40% saat sinyal. Alasan: Z3R0C00L dapat sinyal KUAT di umur 6 menit (+52% dalam 5 menit) lalu anjlok.'],
   ['2026-12-20', 'Catatan & evaluasi sinyal: tiap sinyal dicatat cirinya dan diikuti hasilnya. Sinyal gagal/kedaluwarsa tidak dihapus, dipindah ke blok "tidak berlaku lagi". Evaluasi harian otomatis tiap 08.47 WIB (hanya usulan).'],
@@ -52,10 +53,17 @@ export function rulesHtml() {
       'Batasan: wallet yang sangat ramai (> 1.000 transaksi) tidak bisa dilacak sumbernya; RPC publik kadang sibuk sehingga cek tertunda.',
     ]],
     ['4. Tingkat sinyal', [
+      'Tahap ini adalah syarat lolos. Label akhir yang ditampilkan ada di bagian 4b.',
       `🟡 <b>KANDIDAT</b>: lolos saringan, ≥ <b>${c.candidate.buys5m} beli</b> dan volume ≥ <b>${usd(c.candidate.volume5mUsd)}</b> dalam 5 menit.`,
       `🟢 <b>KUAT</b>: lolos saringan, ≥ <b>${c.strong.buys5m} beli</b> dan volume ≥ <b>${usd(c.strong.volume5mUsd)}</b> dalam 5 menit.`,
       `🔥 <b>Tren 1 jam</b> (minimal KANDIDAT): ≥ <b>${c.momentum1h.buys1h} beli</b> dan volume ≥ <b>${usd(c.momentum1h.volume1hUsd)}</b> dalam 1 jam, beli ≥ ${pct(c.momentum1h.minBuyRatio)}, rata-rata ≥ $${c.minAvgTradeUsd}/trx, harga 1 jam naik, 5 menit terakhir tidak sedang dibuang, dan lolos saringan umur & "sudah terbang".`,
       'Sinyal dinilai ulang tiap menit. Sinyal <b>pertama</b> dicatat (jam dan market cap) dan tidak hilang walau statusnya turun.',
+    ]],
+    ['4b. Label KUAT / SEDANG / LEMAH', [
+      'Koin yang lolos semua syarat di atas diberi skor di belakang layar (angka skornya tidak ditampilkan, supaya tidak memancing judi). Yang tampil hanya labelnya.',
+      'Poin: porsi beli 5 menit (maks 20), rata-rata per transaksi (maks 10), likuiditas (maks 10), volume level KUAT (+10), tren 1 jam (+5), sebaran 10 holder teratas (maks 15), tanpa bundle/sumber SOL sama (maks 10), dev sudah lepas (maks 5), holder bukan wallet baru (+5). Harga 5 menit sudah naik > 25%: −10.',
+      '🟢 <b>KUAT</b> = skor ≥ 70. 🟡 <b>SEDANG</b> = 45–69. ⚪ <b>LEMAH</b> = di bawah 45. Koin yang holdernya belum bisa dicek paling tinggi SEDANG.',
+      '📲 Hanya sinyal <b>KUAT</b> yang dikirim ke Telegram, sekali per koin.',
     ]],
     ['5. Tanda waspada di daftar koin', [
       '🤖 <b>bot</b>: transaksi banyak tapi receh. Koin ini disembunyikan.',

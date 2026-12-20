@@ -11,11 +11,18 @@ import { createPaper } from './paper.js';
 import { createSmart } from './smart.js';
 import { discoverTrending } from './discover.js';
 import { checkHolders, makeRpc } from './holders.js';
+import { createTelegram } from './telegram.js';
 
 const store = openDb(config.dbPath);
 const tracker = createTracker(config);
 const paper = createPaper(store.db, config.paper);
 const smart = createSmart(store.db);
+const telegram = createTelegram(store.db, { log: (...a) => console.log(new Date().toISOString(), ...a) });
+const SITE_URL = process.env.SITE_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : '');
+if (telegram.enabled) {
+  setInterval(() => telegram.pollUpdates(), 20000);
+  setTimeout(() => telegram.pollUpdates(), 5000);
+}
 
 // Pulihkan koin yang masih dalam masa pantau (supaya restart tidak menghapus pantauan)
 // Buang koin yang bukan pump.fun (saham xStock, launchpad lain) yang sempat masuk
@@ -106,6 +113,7 @@ async function poll() {
           const m = tracker.metrics(c);
           store.logSignal(m);
           store.trackSignal(m);
+          if (m.tier === 'kuat') telegram.notifySignal(m, SITE_URL).catch((e) => log('telegram error', e?.message || e));
         } else if (!c) {
           // Koin sudah tidak dipantau tapi pernah bersinyal: hasilnya tetap diikuti 24 jam lagi
           store.trackSignal({ mint, marketCapUsd: snap.marketCapUsd, status: '', imageUrl: snap.imageUrl, pairAddress: snap.pairAddress });

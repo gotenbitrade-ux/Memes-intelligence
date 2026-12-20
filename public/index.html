@@ -169,7 +169,10 @@
   .rl1 { display:flex; align-items:center; gap:7px; min-width:0; }
   .rl1 .n { font-weight:800; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .tag { flex:0 0 auto; font-size:10px; font-weight:800; letter-spacing:.04em; padding:1px 6px; border-radius:6px; border:1.5px solid; }
-  .tag.strong { color:var(--green); border-color:var(--green); } .tag.candidate { color:var(--yellow); border-color:var(--yellow); }
+  .tag.strong, .tag.t-kuat { color:var(--green); border-color:var(--green); } .tag.candidate, .tag.t-sedang { color:var(--yellow); border-color:var(--yellow); }
+  .tag.t-lemah { color:var(--dim); border-color:var(--dim2); }
+  .av.t-kuat .img { border-color:var(--green); } .av.t-sedang .img { border-color:var(--yellow); }
+  .bt-kuat { background:var(--green-d); color:var(--green); } .bt-sedang { background:var(--yellow-d); color:var(--yellow); } .bt-lemah { background:var(--card2); color:var(--dim); }
   .rl2 { display:flex; align-items:center; gap:9px; color:var(--dim); font-size:13px; min-width:0; white-space:nowrap; overflow:hidden; }
   .rl2 .tk { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:90px; }
   .rl2 .ag { color:var(--green); white-space:nowrap; }
@@ -226,7 +229,7 @@ let pin = '';
 try { pin = localStorage.getItem('paperPin') || ''; } catch {}
 
 const $ = (id) => document.getElementById(id);
-const label = { strong:'KUAT', candidate:'KANDIDAT', watching:'DIPANTAU', expired:'SELESAI' };
+const label = { strong:'KUAT', candidate:'KANDIDAT', watching:'DIPANTAU', expired:'SELESAI', kuat:'KUAT', sedang:'SEDANG', lemah:'LEMAH' };
 const flagText = { sell:'📉 jual menang', dump:'⚠️ harga turun', trend1h:'🔥 tren 1 jam', fresh:'⏳ baru lulus, tunggu', late:'🚀 sudah terbang', checking:'🔎 cek holder…', holders:'🛑 holder bahaya', nocheck:'⚠️ holder belum dicek' };
 
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -297,13 +300,13 @@ function ageShort(ms) {
   if (m < 43200) return Math.floor(m / 1440) + 'h';
   return Math.floor(m / 43200) + 'bln';
 }
-const tagText = { strong:'KUAT', candidate:'KANDIDAT' };
+const tagText = { kuat:'KUAT', sedang:'SEDANG', lemah:'LEMAH' };
 const su = (n) => { n = Number(n) || 0; const t = (v) => String(+v.toFixed(1)); return n >= 1e9 ? t(n / 1e9) + 'B' : n >= 1e6 ? t(n / 1e6) + 'M' : n >= 1e5 ? Math.round(n / 1e3) + 'K' : n >= 1e3 ? t(n / 1e3) + 'K' : n.toFixed(0); };
 function coinCard(c) {
   const t = (c.buys_5m || 0) + (c.sells_5m || 0);
   const buyPct = t ? Math.round((c.buys_5m / t) * 100) : 50;
   const flags = (c.flags || '').split(',').filter((f) => flagText[f]).map((f) => `<span class="flag">${flagText[f]}</span>`);
-  if (c.signal_level && c.status !== c.signal_level) flags.unshift(`<span class="flag info">pernah ${label[c.signal_level]} ${hhmm(c.signal_at)}</span>`);
+  if (c.signal_at && c.status === 'watching') flags.unshift(`<span class="flag info">pernah ${c.best_tier ? tagText[c.best_tier] : label[c.signal_level]} ${hhmm(c.signal_at)}</span>`);
   const sm = (c.smart || []).filter((x) => x.holding);
   const socials = [
     c.twitter && `<a href="${esc(c.twitter)}" target="_blank" rel="noopener" title="X">${ICON.x}</a>`,
@@ -313,9 +316,9 @@ function coinCard(c) {
   const vol = c.volume_24h_usd || c.volume_1h_usd;
   const tx = c.txns_24h || ((c.buys_1h || 0) + (c.sells_1h || 0));
   return `<div class="row" data-mint="${esc(c.mint)}">
-    <div class="av ${esc(c.status)}">${avatar(c)}${sm.length ? `<span class="pill" title="smart money">🧠 ${sm.length}</span>` : ''}</div>
+    <div class="av ${c.status !== 'watching' ? 't-' + esc(c.tier || '') : ''}">${avatar(c)}${sm.length ? `<span class="pill" title="smart money">🧠 ${sm.length}</span>` : ''}</div>
     <div class="rmid">
-      <div class="rl1"><span class="n">${esc(c.name || c.symbol) || '?'}</span>${tagText[c.status] ? `<span class="tag ${c.status}">${tagText[c.status]}</span>` : ''}</div>
+      <div class="rl1"><span class="n">${esc(c.name || c.symbol) || '?'}</span>${tagText[c.tier] && c.status !== 'watching' ? `<span class="tag t-${c.tier}">${tagText[c.tier]}</span>` : ''}</div>
       <div class="rl2"><span class="tk">${esc(c.symbol)}</span><span class="ag">🌱 ${ageShort(c.created_at)}</span>${socials}</div>
       <div class="rl3"><span title="beli/jual 5 menit">🛒<b class="g">${c.buys_5m || 0}</b>/<b class="r">${c.sells_5m || 0}</b></span><span title="rata-rata per transaksi">💵<b>$${(Number(c.avg_trade_5m_usd) || 0).toFixed(0)}</b></span><span title="likuiditas">💧<b>$${su(c.liquidity_usd)}</b></span><span class="${cls(c.price_change_5m)}">${pct(c.price_change_5m)} 5m</span></div>
       ${flags.length ? `<div class="rflags">${flags.join('')}</div>` : ''}
@@ -354,7 +357,7 @@ function invalidRow(r) {
     <div class="av">${avatar({ symbol:r.symbol, mint:r.mint, image_url:r.image_url })}</div>
     <div class="rmid">
       <div class="rl1"><span class="n">${esc(r.name || r.symbol) || '?'}</span><span class="tag dead">${esc(outText[r.outcome])}</span></div>
-      <div class="rl2"><span class="tk">${esc(r.symbol)}</span><span>${r.best_level === 'strong' ? 'KUAT' : 'KANDIDAT'}${r.trend1h ? ' 🔥' : ''} · ${hhmm(r.signal_at)} ${new Date(r.signal_at).toLocaleDateString('id-ID', { day:'2-digit', month:'short' })}</span></div>
+      <div class="rl2"><span class="tk">${esc(r.symbol)}</span><span>${r.best_tier ? tagText[r.best_tier] : r.best_level === 'strong' ? 'KUAT (lama)' : 'KANDIDAT (lama)'}${r.trend1h ? ' 🔥' : ''} · ${hhmm(r.signal_at)} ${new Date(r.signal_at).toLocaleDateString('id-ID', { day:'2-digit', month:'short' })}</span></div>
       <div class="rl3"><span>maks <b class="g">${(r.mult || 1).toFixed(1)}×</b></span><span>terdalam <b class="r">${pct(dn)}</b></span></div>
       <div class="rflags"><span class="flag info">${esc(r.reason)}</span>${pp}${r.backfilled ? '<span class="flag info">data lama</span>' : ''}</div>
     </div>
@@ -432,7 +435,7 @@ function sheetHtml(c) {
       <span class="sage">🌱 ${ageShort(c.created_at)}</span><span class="smc">$${su(now)}</span></div>
     <div class="head">${avatar(c)}<div class="who"><div class="sym">${esc(c.symbol) || '?'}</div><div class="nm">${esc(c.name)}</div>
       <div class="mc">MC <b>$${usd(now)}</b> <span class="${cls(c.price_change_5m)}">${pct(c.price_change_5m)} 5m</span></div></div>
-      <span class="badge b-${esc(c.status)}">${label[c.status] || esc(c.status)}</span></div>
+      <span class="badge ${c.status !== 'watching' && c.tier ? 'bt-' + esc(c.tier) : 'b-watching'}">${c.status !== 'watching' && c.tier ? tagText[c.tier] : 'DIPANTAU'}</span></div>
     ${chartHtml(c)}
     ${auditHtml(c)}
     <div class="links">
@@ -569,7 +572,7 @@ function agoLong(ms) {
 }
 function closedRow(p) {
   const up = (p.pnl_usd || 0) >= 0;
-  const lvl = p.signal_level === 'strong' ? '<span class="tag strong">KUAT</span>' : p.signal_level === 'candidate' ? '<span class="tag candidate">KANDIDAT</span>' : '';
+  const lvl = tagText[p.signal_level] ? `<span class="tag t-${p.signal_level}">${tagText[p.signal_level]}</span>` : p.signal_level === 'strong' ? '<span class="tag strong">KUAT</span>' : p.signal_level === 'candidate' ? '<span class="tag candidate">KANDIDAT</span>' : '';
   return `<a class="row" href="https://pump.fun/coin/${esc(p.mint)}" target="_blank" rel="noopener">
     <div class="av">${avatar({ symbol:p.symbol, mint:p.mint, image_url:p.image_url })}</div>
     <div class="rmid">

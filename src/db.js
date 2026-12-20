@@ -39,6 +39,7 @@ const COLUMNS = [
   'twitter TEXT',
   'telegram TEXT',
   'website TEXT',
+  'score REAL', 'tier TEXT', 'best_tier TEXT', 'score_why TEXT', // label KUAT/SEDANG/LEMAH
   'holders_json TEXT', // hasil cek holder (top 10, dev, bundle, cluster)
   'last_active_at INTEGER', // terakhir kali ramai (dasar masa pantau 24 jam)
   'source TEXT', // migration (kabar lulus PumpPortal) | trending (GeckoTerminal)
@@ -103,17 +104,17 @@ export function openDb(path) {
   const expireStmt = db.prepare("UPDATE coins SET status = 'expired' WHERE mint = ?");
 
   const sigCols = new Set(db.prepare("SELECT name FROM pragma_table_info('signal_log')").all().map((r) => r.name));
-  for (const [n, t] of [['top10_pct', 'REAL'], ['max_holder_pct', 'REAL'], ['dev_pct', 'REAL'], ['bundle_size', 'INTEGER'], ['cluster_size', 'INTEGER'], ['fresh_wallets', 'INTEGER']]) {
+  for (const [n, t] of [['top10_pct', 'REAL'], ['max_holder_pct', 'REAL'], ['dev_pct', 'REAL'], ['bundle_size', 'INTEGER'], ['cluster_size', 'INTEGER'], ['fresh_wallets', 'INTEGER'], ['tier', 'TEXT'], ['best_tier', 'TEXT'], ['score', 'REAL']]) {
     if (!sigCols.has(n)) db.exec(`ALTER TABLE signal_log ADD COLUMN ${n} ${t}`);
   }
   const sigInsert = db.prepare(`INSERT OR IGNORE INTO signal_log (mint, symbol, name, image_url, pair_url, pair_address,
     level, best_level, trend1h, source, signal_at, signal_mcap, age_min, buys5m, sells5m, avg_trade, liquidity,
     vol5m, vol1h, pc5m, pc1h, peak_mcap, peak_at, low_mcap, low_at, last_mcap, last_at,
-    top10_pct, max_holder_pct, dev_pct, bundle_size, cluster_size, fresh_wallets)
+    top10_pct, max_holder_pct, dev_pct, bundle_size, cluster_size, fresh_wallets, tier, best_tier, score)
     VALUES (:mint, :symbol, :name, :image_url, :pair_url, :pair_address, :level, :level, :trend1h, :source, :signal_at,
     :signal_mcap, :age_min, :buys5m, :sells5m, :avg_trade, :liquidity, :vol5m, :vol1h, :pc5m, :pc1h,
     :signal_mcap, :signal_at, :signal_mcap, :signal_at, :signal_mcap, :signal_at,
-    :top10_pct, :max_holder_pct, :dev_pct, :bundle_size, :cluster_size, :fresh_wallets)`);
+    :top10_pct, :max_holder_pct, :dev_pct, :bundle_size, :cluster_size, :fresh_wallets, :tier, :tier, :score)`);
   const sigTrack = db.prepare(`UPDATE signal_log SET
     peak_at = CASE WHEN :mcap > peak_mcap THEN :now ELSE peak_at END,
     peak_mcap = MAX(peak_mcap, :mcap),
@@ -121,6 +122,7 @@ export function openDb(path) {
     low_mcap = MIN(low_mcap, :mcap),
     last_mcap = :mcap, last_at = :now,
     best_level = CASE WHEN :level = 'strong' THEN 'strong' ELSE best_level END,
+    best_tier = CASE WHEN :tier = 'kuat' OR (:tier = 'sedang' AND COALESCE(best_tier, '') IN ('', 'lemah')) OR (:tier = 'lemah' AND best_tier IS NULL) THEN :tier ELSE best_tier END,
     image_url = COALESCE(NULLIF(:image_url, ''), image_url),
     pair_address = COALESCE(NULLIF(:pair_address, ''), pair_address)
     WHERE mint = :mint`);
@@ -151,12 +153,13 @@ export function openDb(path) {
         top10_pct: m.holders?.top10Pct ?? null, max_holder_pct: m.holders?.maxHolderPct ?? null,
         dev_pct: m.holders?.devPct ?? null, bundle_size: m.holders?.bundleSize ?? null,
         cluster_size: m.holders?.clusterSize ?? null, fresh_wallets: m.holders?.freshWallets ?? null,
+        tier: m.tier || null, score: m.score ?? null,
       });
     },
     // Ikuti hasil sinyal tiap cek harga
     trackSignal(m, now = Date.now()) {
       if (!(m.marketCapUsd > 0)) return;
-      sigTrack.run({ mint: m.mint, mcap: m.marketCapUsd, now, level: m.status, image_url: m.imageUrl || '', pair_address: m.pairAddress || '' });
+      sigTrack.run({ mint: m.mint, mcap: m.marketCapUsd, now, level: m.status, tier: m.tier || null, image_url: m.imageUrl || '', pair_address: m.pairAddress || '' });
     },
     signalLog() {
       return db.prepare(`SELECT s.*, c.status AS coin_status, c.created_at, c.market_cap_usd AS coin_mcap,
@@ -208,6 +211,8 @@ export function openDb(path) {
         twitter: m.twitter || '',
         telegram: m.telegram || '',
         website: m.website || '',
+        score: m.score ?? null, tier: m.tier || null, best_tier: m.bestTier || null,
+        score_why: (m.scoreWhy || []).join(', '),
         holders_json: m.holders ? JSON.stringify({ ...m.holders, bad: m.holderBad || [] }) : null,
         last_active_at: m.lastActiveAt ?? null,
         source: m.source || 'migration',

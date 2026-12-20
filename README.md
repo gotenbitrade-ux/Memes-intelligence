@@ -82,3 +82,15 @@ Mesin butuh proses yang nyala terus (bukan serverless). Cocok di Railway, VPS, a
 - Hitung wallet unik (butuh sumber data lain, mis. RPC Solana gratis).
 - Notifikasi Telegram untuk kandidat kuat.
 - Lacak harga setelahnya, untuk mengukur patokan mana yang benar-benar menangkap koin yang pump.
+
+## Notifikasi Telegram (sinyal KUAT)
+
+1. Buat bot lewat @BotFather di Telegram, salin token-nya.
+2. Di Railway (layanan meme-detector → Variables) isi `TELEGRAM_BOT_TOKEN` dengan token itu.
+3. Buka bot di Telegram, kirim `/start`. Chat langsung terdaftar. `/stop` untuk berhenti.
+
+Hanya sinyal berlabel KUAT yang dikirim, sekali per koin.
+
+## Cek holder (gratis)
+
+Pakai RPC Solana. RPC publik sering menolak; isi `SOLANA_RPC` dengan RPC gratis sendiri (mis. Helius: `https://mainnet.helius-rpc.com/?api-key=...`) supaya cek holder jalan dan mode ketat aktif.
