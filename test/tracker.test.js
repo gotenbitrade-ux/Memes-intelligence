@@ -67,8 +67,8 @@ test('kandidat naik jadi kuat dicatat sebagai kuat', () => {
   assert.equal(t.metrics(t.coins.get('G')).signalAt, 1000);
 });
 
-test('dilepas setelah 24 jam', () => {
-  const t = grad({ buys5m: 40, sells5m: 10, volume5mUsd: 4000 });
+test('dilepas setelah 24 jam sepi', () => {
+  const t = grad({ buys5m: 5, sells5m: 1, volume5mUsd: 400 });
   assert.equal(t.expire(23 * 3600e3).length, 0);
   assert.equal(t.expire(24 * 3600e3)[0].status, 'expired');
   assert.equal(t.coins.size, 0);

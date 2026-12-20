@@ -156,8 +156,8 @@ try { pin = localStorage.getItem('paperPin') || ''; } catch {}
 
 const $ = (id) => document.getElementById(id);
 const label = { strong:'KUAT', candidate:'KANDIDAT', watching:'DIPANTAU', expired:'SELESAI' };
-const flagText = { sell:'📉 jual menang', dump:'⚠️ harga turun' };
-const RULES = 'Koin bertanda bot (transaksi receh) atau likuiditas < $10K disembunyikan. Sinyal dinilai tiap menit dari 5 menit terakhir: beli ≥ 55%, rata-rata ≥ $25/trx, likuiditas ≥ $10K, harga naik. Kandidat ≥ 30 beli & vol ≥ $3K · Kuat ≥ 80 beli & vol ≥ $10K.';
+const flagText = { sell:'📉 jual menang', dump:'⚠️ harga turun', trend1h:'🔥 tren 1 jam' };
+const RULES = 'Koin bertanda bot (transaksi receh) atau likuiditas < $10K disembunyikan. Pantauan: koin baru lulus + koin trending PumpSwap (GeckoTerminal). Sinyal dinilai tiap menit dari 5 menit terakhir: beli ≥ 55%, rata-rata ≥ $25/trx, likuiditas ≥ $10K, harga tidak turun > 3%. Kandidat ≥ 30 beli & vol ≥ $3K · Kuat ≥ 80 beli & vol ≥ $10K. 🔥 Tren 1 jam: ≥ 400 beli & vol ≥ $40K sejam, beli ≥ 55%, harga 1 jam naik.';
 
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 const usd = (n) => { n = Number(n) || 0; const a = Math.abs(n); return a >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : a >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : n.toFixed(0); };
@@ -413,7 +413,7 @@ async function load() {
     header(sum);
     coins = list;
     const emptyText = {
-      signals: '🔍 Belum ada sinyal.<br>Koin lulus ke PumpSwap cuma puluhan per jam dan saringannya ketat, jadi sinyal memang jarang.',
+      signals: '🔍 Belum ada sinyal.<br>Saringannya ketat supaya koin palsu tidak lolos.',
       live: '😴 Tidak ada koin yang sedang bersinyal saat ini.',
       all: '⏳ Belum ada koin lulus yang dipantau. Tunggu beberapa menit.',
     }[view];

@@ -1,0 +1,63 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parsePools, discoverTrending } from '../src/discover.js';
+import { createTracker } from '../src/tracker.js';
+import { config } from '../src/config.js';
+
+const pool = (mint, dex = 'pumpswap', created = '2026-12-18T10:00:00Z') => ({
+  attributes: { address: 'P' + mint, name: `${mint} / SOL`, pool_created_at: created },
+  relationships: { base_token: { data: { id: 'solana_' + mint } }, dex: { data: { id: dex } } },
+});
+
+test('GeckoTerminal: ambil mint PumpSwap saja, buang DEX lain & SOL', () => {
+  const out = parsePools({ data: [pool('AAApump'), pool('BBB', 'raydium'), pool('So11111111111111111111111111111111111111112')] });
+  assert.deepEqual(out.map((c) => c.mint), ['AAApump']);
+  assert.equal(out[0].name, 'AAApump');
+  assert.equal(out[0].graduatedAt, Date.parse('2026-12-18T10:00:00Z'));
+});
+
+test('GeckoTerminal: gabung tanpa dobel, tahan error', async () => {
+  let n = 0;
+  const fetchImpl = async () => {
+    n++;
+    if (n === 2) return { ok: false, status: 429 };
+    return { ok: true, json: async () => ({ data: [pool('X'), pool('Y')] }) };
+  };
+  const r = await discoverTrending({ fetchImpl, pages: 1, gapMs: 0 });
+  assert.equal(r.coins.length, 2);
+  assert.equal(r.errors, 1);
+});
+
+test('koin trending lama ikut dipantau & masa pantau dihitung dari terakhir ramai', () => {
+  const t = createTracker(config);
+  const H = 3600e3;
+  assert.ok(t.onDiscover({ mint: 'T', graduatedAt: 0 }, 48 * H));
+  assert.equal(t.coins.get('T').source, 'trending');
+  // masih ramai di jam ke-60
+  t.onSnapshot('T', { buys5m: 50, sells5m: 10, volume5mUsd: 4000, liquidityUsd: 30000, priceChange5m: 2 }, 60 * H);
+  assert.equal(t.expire(80 * H).length, 0);
+  assert.equal(t.expire(84 * H).length, 1);
+});
+
+test('harga 5 menit datar tetap boleh bersinyal', () => {
+  const t = createTracker(config);
+  t.onMigration({ mint: 'F' }, 0);
+  t.onSnapshot('F', { buys5m: 50, sells5m: 10, volume5mUsd: 4000, liquidityUsd: 30000, priceChange5m: -1 }, 1);
+  assert.equal(t.coins.get('F').status, 'candidate');
+});
+
+test('tren 1 jam kuat = kandidat walau 5 menit sepi', () => {
+  const t = createTracker(config);
+  t.onMigration({ mint: 'M' }, 0);
+  t.onSnapshot('M', { buys5m: 12, sells5m: 8, volume5mUsd: 900, buys1h: 600, sells1h: 300, volume1hUsd: 60000, liquidityUsd: 40000, priceChange5m: 1, priceChange1h: 35 }, 1);
+  const c = t.coins.get('M');
+  assert.equal(c.status, 'candidate');
+  assert.ok(c.flags.includes('trend1h'));
+});
+
+test('tren 1 jam tapi harga sejam turun = tidak bersinyal', () => {
+  const t = createTracker(config);
+  t.onMigration({ mint: 'D' }, 0);
+  t.onSnapshot('D', { buys5m: 12, sells5m: 8, volume5mUsd: 900, buys1h: 600, sells1h: 300, volume1hUsd: 60000, liquidityUsd: 40000, priceChange5m: 1, priceChange1h: -10 }, 1);
+  assert.equal(t.coins.get('D').status, 'watching');
+});

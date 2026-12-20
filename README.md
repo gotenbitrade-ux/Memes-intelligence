@@ -10,7 +10,8 @@ Yang dipantau hanya koin yang sudah **lulus dari bonding curve ke PumpSwap**.
 
 Sumber data gratis, tanpa API key:
 - **PumpPortal** websocket `subscribeMigration`: kabar koin yang lulus.
-- **DexScreener** API: tiap menit cek aktivitas semua koin lulus (30 koin per panggilan), selama 24 jam setelah lulus.
+- **GeckoTerminal** API: tiap 2 menit ambil koin PumpSwap teramai & trending (termasuk yang lulus sebelum mesin menyala atau lebih dari sehari lalu).
+- **DexScreener** API: tiap menit cek aktivitas semua koin yang dipantau (30 koin per panggilan). Koin dilepas setelah 24 jam **sepi** (bukan 24 jam sejak lulus).
 
 Tiap cek, koin dinilai ulang (jendela 5 menit terakhir):
 
@@ -23,7 +24,9 @@ Syarat wajib untuk keduanya (saringan anti-palsu):
 - transaksi beli ≥ 55% dari total,
 - rata-rata per transaksi ≥ $25 (ribuan transaksi receh = bot),
 - likuiditas pool ≥ $10K,
-- harga 5 menit naik.
+- harga 5 menit tidak turun lebih dari 3%.
+
+Jalur kedua, **🔥 tren 1 jam** (minimal kandidat): ≥ 400 beli & volume ≥ $40K dalam sejam, beli ≥ 55%, rata-rata ≥ $25/trx, harga 1 jam naik, dan 5 menit terakhir tidak sedang dibuang.
 
 Tanda waspada: kemungkinan bot, jual menang, harga turun ≥ 20% dalam 5 menit, likuiditas tipis.
 
@@ -34,7 +37,6 @@ Pantauan disimpan di SQLite dan dipulihkan otomatis setelah server restart.
 Batasan versi gratis:
 - DexScreener memberi jumlah **transaksi**, bukan wallet unik, dan tidak memisah volume beli/jual.
 - Data telat kira-kira 1–2 menit.
-- Koin yang lulus sebelum mesin menyala tidak ikut terpantau.
 
 Semua angka patokan ada di `src/config.js`.
 
@@ -67,7 +69,7 @@ npm run web        # web saja
 npm test           # tes logika penilaian
 ```
 
-Variabel lingkungan (opsional): `PORT`, `DB_PATH`, `PUMPPORTAL_WS`, `PAPER_START_USD`, `PAPER_PIN`, `SOLANA_RPC`.
+Variabel lingkungan (opsional): `PORT`, `DB_PATH`, `PUMPPORTAL_WS`, `PAPER_START_USD`, `PAPER_PIN`, `SOLANA_RPC`, `DISCOVER` (isi `0` untuk mematikan penemu trending).
 
 ## Deploy
 

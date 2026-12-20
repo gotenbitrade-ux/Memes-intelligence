@@ -31,6 +31,8 @@ const COLUMNS = [
   'signal_market_cap_usd REAL',
   'peak_market_cap_usd REAL',
   'peak_market_cap_at INTEGER',
+  'last_active_at INTEGER', // terakhir kali ramai (dasar masa pantau 24 jam)
+  'source TEXT', // migration (kabar lulus PumpPortal) | trending (GeckoTerminal)
   'updated_at INTEGER',
 ];
 
@@ -102,13 +104,15 @@ export function openDb(path) {
         signal_market_cap_usd: m.signalMcap ?? null,
         peak_market_cap_usd: m.peakMarketCapUsd || 0,
         peak_market_cap_at: m.peakMarketCapAt ?? null,
+        last_active_at: m.lastActiveAt ?? null,
+        source: m.source || 'migration',
         updated_at: Date.now(),
       });
     },
     // Koin yang masih dalam masa pantau, untuk dipulihkan setelah restart
     loadActive(sinceMs) {
       return db
-        .prepare("SELECT * FROM coins WHERE status != 'expired' AND created_at >= ?")
+        .prepare("SELECT * FROM coins WHERE status != 'expired' AND COALESCE(last_active_at, created_at) >= ?")
         .all(sinceMs);
     },
     // kolom stats: new_tokens = koin lulus baru, trades = panggilan DexScreener

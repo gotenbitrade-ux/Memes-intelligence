@@ -29,6 +29,8 @@ export function createTracker(cfg) {
       signalMcap: info.signalMcap ?? null,
       peakMcap: info.peakMcap || 0,
       peakMcapAt: info.peakMcapAt ?? null,
+      lastActiveAt: info.lastActiveAt || now,
+      source: info.source || 'migration',
       flags: [],
     };
     coins.set(mint, c);
@@ -38,6 +40,16 @@ export function createTracker(cfg) {
   // Koin lulus ke PumpSwap (dari PumpPortal subscribeMigration)
   function onMigration(ev, now = Date.now()) {
     return add(ev?.mint, { pool: ev?.pool }, now);
+  }
+
+  // Koin ditemukan di daftar trending GeckoTerminal. Kalau sudah dipantau, perpanjang masa pantaunya.
+  function onDiscover(info, now = Date.now()) {
+    const c = coins.get(info?.mint);
+    if (c) {
+      c.lastActiveAt = now;
+      return null;
+    }
+    return add(info?.mint, { pool: info.pool, name: info.name, graduatedAt: info.graduatedAt || now, source: 'trending', lastActiveAt: now }, now);
   }
 
   // Pulihkan dari database setelah server restart
@@ -53,6 +65,8 @@ export function createTracker(cfg) {
       signalMcap: row.signal_market_cap_usd,
       peakMcap: row.peak_market_cap_usd,
       peakMcapAt: row.peak_market_cap_at,
+      lastActiveAt: row.last_active_at || row.created_at,
+      source: row.source || 'migration',
     });
   }
 
@@ -67,6 +81,7 @@ export function createTracker(cfg) {
       c.peakMcap = snap.marketCapUsd;
       c.peakMcapAt = now;
     }
+    if ((snap.buys5m || 0) >= (cfg.activeBuys5m ?? 15)) c.lastActiveAt = now;
     evaluate(c, now);
     return c;
   }
@@ -90,12 +105,30 @@ export function createTracker(cfg) {
     if (s.priceChange5m != null && s.priceChange5m <= cfg.dumpPct) c.flags.push('dump');
     if (s.liquidityUsd < cfg.minLiquidityUsd) c.flags.push('lowliq');
 
+    const minPc = cfg.minPriceChange5m ?? 0;
     const clean = !bot && buyRatio >= cfg.minBuyRatio && s.liquidityUsd >= cfg.minLiquidityUsd &&
-      (s.priceChange5m == null || s.priceChange5m > 0);
+      (s.priceChange5m == null || s.priceChange5m >= minPc);
 
     let level = 'watching';
     if (clean && s.buys5m >= cfg.strong.buys5m && s.volume5mUsd >= cfg.strong.volume5mUsd) level = 'strong';
     else if (clean && s.buys5m >= cfg.candidate.buys5m && s.volume5mUsd >= cfg.candidate.volume5mUsd) level = 'candidate';
+
+    // Jalur tren 1 jam: ramai terus selama sejam, mayoritas beli, transaksi wajar, harga 1 jam naik,
+    // dan 5 menit terakhir tidak sedang dibuang.
+    const m1 = cfg.momentum1h;
+    if (m1 && level === 'watching') {
+      const t1 = (s.buys1h || 0) + (s.sells1h || 0);
+      const ratio1 = t1 ? s.buys1h / t1 : 0;
+      const avg1 = t1 ? (s.volume1hUsd || 0) / t1 : 0;
+      const trend = !bot && s.buys1h >= m1.buys1h && s.volume1hUsd >= m1.volume1hUsd && ratio1 >= m1.minBuyRatio &&
+        avg1 >= cfg.minAvgTradeUsd && s.liquidityUsd >= cfg.minLiquidityUsd &&
+        s.priceChange1h != null && s.priceChange1h > 0 &&
+        !(s.priceChange5m != null && s.priceChange5m <= cfg.dumpPct) && s.sells5m <= s.buys5m;
+      if (trend) {
+        level = 'candidate';
+        c.flags.push('trend1h');
+      }
+    }
 
     c.status = level;
     if (level !== 'watching') {
@@ -140,6 +173,8 @@ export function createTracker(cfg) {
       signalMcap: c.signalMcap,
       peakMarketCapUsd: round(c.peakMcap),
       peakMarketCapAt: c.peakMcapAt,
+      lastActiveAt: c.lastActiveAt,
+      source: c.source,
     };
   }
 
@@ -147,7 +182,7 @@ export function createTracker(cfg) {
   function expire(now = Date.now()) {
     const out = [];
     for (const c of [...coins.values()]) {
-      if (now - c.graduatedAt >= cfg.keepWatchingMs) {
+      if (now - Math.max(c.graduatedAt, c.lastActiveAt || 0) >= cfg.keepWatchingMs) {
         c.status = 'expired';
         out.push(metrics(c));
         coins.delete(c.mint);
@@ -156,12 +191,12 @@ export function createTracker(cfg) {
     return out;
   }
 
-  // Kalau terlalu banyak, buang yang paling lama lulus dan belum pernah bersinyal.
+  // Kalau terlalu banyak, buang yang paling lama sepi dan belum pernah bersinyal.
   function trimToLimit(max) {
     if (coins.size <= max) return [];
     const quiet = [...coins.values()]
       .filter((c) => !c.signalAt)
-      .sort((a, b) => a.graduatedAt - b.graduatedAt);
+      .sort((a, b) => (a.lastActiveAt || a.graduatedAt) - (b.lastActiveAt || b.graduatedAt));
     const out = [];
     while (coins.size > max && quiet.length) {
       const c = quiet.shift();
@@ -175,7 +210,7 @@ export function createTracker(cfg) {
     return [...coins.values()].map(metrics);
   }
 
-  return { coins, onMigration, restore, onSnapshot, evaluate, metrics, expire, trimToLimit, all };
+  return { coins, onMigration, onDiscover, restore, onSnapshot, evaluate, metrics, expire, trimToLimit, all };
 }
 
 function round(n) {

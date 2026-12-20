@@ -9,6 +9,7 @@ import { openDb } from './db.js';
 import { fetchSnapshots } from './dexscreener.js';
 import { createPaper } from './paper.js';
 import { createSmart } from './smart.js';
+import { discoverTrending } from './discover.js';
 
 const store = openDb(config.dbPath);
 const tracker = createTracker(config);
@@ -21,7 +22,7 @@ for (const row of restored) tracker.restore(row);
 
 let ws = null;
 let reconnectDelay = 1000;
-let counters = { graduated: 0, apiCalls: 0 };
+let counters = { graduated: 0, apiCalls: 0, discovered: 0 };
 const debugSeen = {};
 
 function log(...args) {
@@ -107,6 +108,28 @@ async function poll() {
 setInterval(poll, config.pollMs);
 setTimeout(poll, 5000);
 
+// Cari koin trending di PumpSwap (GeckoTerminal, gratis), termasuk yang lulus sebelum mesin menyala.
+let discovering = false;
+async function discover() {
+  if (discovering) return;
+  discovering = true;
+  try {
+    const r = await discoverTrending({ pages: config.discover.pages });
+    let added = 0;
+    for (const info of r.coins) if (tracker.onDiscover(info)) added++;
+    counters.discovered += added;
+    log(`discover: trending=${r.coins.length} baru=${added} requests=${r.requests} errors=${r.errors}${r.lastError ? ' last=' + r.lastError : ''}`);
+  } catch (e) {
+    log('discover error', e?.message || e);
+  } finally {
+    discovering = false;
+  }
+}
+if (config.discover.enabled) {
+  setInterval(discover, config.discover.everyMs);
+  setTimeout(discover, 3000);
+}
+
 // Cek isi wallet smart money, satu putaran selesai dulu baru putaran berikutnya
 let scanning = false;
 async function smartScan() {
@@ -130,8 +153,8 @@ setInterval(() => {
   tracker.trimToLimit(config.maxActive);
   for (const m of tracker.all()) store.saveCoin(m);
   store.saveStat(counters.graduated, counters.apiCalls, tracker.coins.size);
-  log(`tick: graduated=${counters.graduated} apiCalls=${counters.apiCalls} watching=${tracker.coins.size} seen=${JSON.stringify(debugSeen)}`);
-  counters = { graduated: 0, apiCalls: 0 };
+  log(`tick: graduated=${counters.graduated} discovered=${counters.discovered} apiCalls=${counters.apiCalls} watching=${tracker.coins.size} seen=${JSON.stringify(debugSeen)}`);
+  counters = { graduated: 0, apiCalls: 0, discovered: 0 };
 }, config.tickMs);
 
 connect();

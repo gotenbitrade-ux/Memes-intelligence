@@ -19,6 +19,19 @@ export const config = {
   minAvgTradeUsd: 25, // rata-rata per transaksi di bawah ini = kemungkinan bot
   minLiquidityUsd: 10000, // likuiditas pool minimal
   dumpPct: -20, // harga 5 menit turun segini atau lebih = tanda waspada
+  minPriceChange5m: -3, // harga 5 menit boleh datar/koreksi tipis (dulu wajib naik, terlalu ketat)
+
+  // Jalur kedua: tren 1 jam yang kuat dan stabil (koin trending yang ramai terus,
+  // walau 5 menit terakhir sedang jeda). Minimal jadi "kandidat".
+  momentum1h: { buys1h: 400, volume1hUsd: 40000, minBuyRatio: 0.55 },
+
+  // Koin dianggap masih hidup kalau 5 menit terakhir ada sekian transaksi beli.
+  // Masa pantau 24 jam dihitung dari terakhir kali hidup, bukan dari jam lulus.
+  activeBuys5m: 15,
+
+  // Penemu koin trending lewat GeckoTerminal (gratis): koin PumpSwap teramai,
+  // termasuk yang lulus sebelum mesin menyala. Matikan dengan DISCOVER=0.
+  discover: { enabled: process.env.DISCOVER !== '0', everyMs: 2 * 60 * 1000, pages: 2 },
 
   // Koin lulus dipantau selama sekian lama setelah lulus
   keepWatchingMs: 24 * 60 * 60 * 1000, // 24 jam
