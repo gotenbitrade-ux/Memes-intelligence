@@ -179,8 +179,12 @@ async function fromUser(idOrName, fetchImpl) {
     tried.push(`halaman=${res.status}`);
     if (res.ok && res.text) {
       const html = await res.text();
-      const m = html.match(/"address"\s*:\s*"([1-9A-HJ-NP-Za-km-z]{32,44})"/) || html.match(/alt="([1-9A-HJ-NP-Za-km-z]{32,44})"/);
-      const name = html.match(/"username"\s*:\s*"([^"]{1,40})"/);
+      const B = '([1-9A-HJ-NP-Za-km-z]{32,44})';
+      const m =
+        html.match(new RegExp(B + "(?:'|&#x27;|&#39;|&apos;|\u2019)s profile picture")) ||
+        html.match(new RegExp('\\\\?"(?:address|canonical_svm_wallet)\\\\?"\\s*:\\s*\\\\?"' + B)) ||
+        html.match(new RegExp('alt="' + B));
+      const name = html.match(/\\?"username\\?"\s*:\s*\\?"([A-Za-z0-9_.]{1,40})/);
       if (m) return { address: m[1], username: name ? name[1] : '' };
     }
   } catch {

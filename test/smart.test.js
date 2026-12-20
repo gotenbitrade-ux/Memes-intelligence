@@ -63,3 +63,26 @@ test('scan: masuk terdeteksi, lalu keluar tercatat', async () => {
   s.remove(W);
   assert.equal(s.list().length, 0);
 });
+
+const pageFetch = (html) => async (url) => {
+  if (url.startsWith('https://join.pump.fun/')) return res(302, null, { location: `https://pump.fun/profile/${UID}` });
+  if (url.includes('frontend-api')) return res(403, {});
+  if (url.startsWith('https://pump.fun/profile/')) return { ...res(200, {}), text: async () => html };
+  return res(404, {});
+};
+
+test('API diblokir -> alamat diambil dari halaman profil (teks gambar)', async () => {
+  const html = `<div><img alt="${W}&#x27;s profile picture" src="x"><h1>rodotfun</h1></div>`;
+  assert.equal((await resolveWallet('https://join.pump.fun/HSag/gnqmxk8m', pageFetch(html))).address, W);
+});
+
+test('API diblokir -> alamat dari data JSON di halaman (tanda kutip di-escape)', async () => {
+  const html = `<script>self.__next_f.push([1,"{\\"username\\":\\"rodotfun\\",\\"address\\":\\"${W}\\"}"])</script>`;
+  const r = await resolveWallet('https://join.pump.fun/HSag/gnqmxk8m', pageFetch(html));
+  assert.equal(r.address, W);
+  assert.equal(r.username, 'rodotfun');
+});
+
+test('semua gagal -> pesan error berisi kode penolakan', async () => {
+  await assert.rejects(resolveWallet('https://join.pump.fun/HSag/x', pageFetch('<html></html>')), /403/);
+});
