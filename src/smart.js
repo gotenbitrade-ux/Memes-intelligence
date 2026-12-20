@@ -9,7 +9,7 @@
 const RPC = process.env.SOLANA_RPC || 'https://api.mainnet-beta.solana.com';
 const TOKEN_PROGRAMS = [
   'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', // SPL Token
-  'TokenzQdBNbLqP7VEhdkAS6EPFLC1PE2JsP4Jz4dRwQ', // Token-2022 (koin pump.fun baru)
+  'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb', // Token-2022 (koin pump.fun baru)
 ];
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

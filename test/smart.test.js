@@ -37,7 +37,7 @@ const rpc = (byProgram) => async (_url, opts) => {
 test('holdings menggabungkan SPL Token dan Token-2022', async () => {
   const h = await holdings(W, rpc({
     TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA: [['A', 5]],
-    TokenzQdBNbLqP7VEhdkAS6EPFLC1PE2JsP4Jz4dRwQ: [['Bpump', 100], ['A', 1]],
+    TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb: [['Bpump', 100], ['A', 1]],
   }));
   assert.equal(h.get('A'), 6);
   assert.equal(h.get('Bpump'), 100);
@@ -48,7 +48,7 @@ test('scan: masuk terdeteksi, lalu keluar tercatat', async () => {
   const s = createSmart(db);
   s.add(W, 'rodotfun');
   let held = [['COIN1', 1000], ['OTHER', 5]];
-  globalThis.fetch = async (url, opts) => rpc({ TokenzQdBNbLqP7VEhdkAS6EPFLC1PE2JsP4Jz4dRwQ: held })(url, opts);
+  globalThis.fetch = async (url, opts) => rpc({ TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb: held })(url, opts);
   const r = await s.scan(['COIN1', 'COIN2'], { gapMs: 0 });
   assert.equal(r.hits, 1);
   let [c1, c2] = s.attach([{ mint: 'COIN1' }, { mint: 'COIN2' }]);
