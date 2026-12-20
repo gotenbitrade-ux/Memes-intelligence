@@ -21,6 +21,7 @@ export function toSnapshot(pair) {
     priceChange1h: pair.priceChange?.h1 ?? null,
     marketCapUsd: n(pair.marketCap ?? pair.fdv),
     priceUsd: n(pair.priceUsd),
+    imageUrl: pair.info?.imageUrl || '',
     liquidityUsd: n(pair.liquidity?.usd),
     dexId: pair.dexId || '',
     pairUrl: pair.url || '',

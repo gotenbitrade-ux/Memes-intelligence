@@ -21,6 +21,7 @@ export function createTracker(cfg) {
       symbol: info.symbol || '',
       graduatedAt: info.graduatedAt || now,
       pool: info.pool || '',
+      imageUrl: info.imageUrl || '',
       snap: null,
       status: 'watching',
       signalAt: info.signalAt ?? null,
@@ -46,6 +47,7 @@ export function createTracker(cfg) {
       symbol: row.symbol,
       graduatedAt: row.created_at,
       pool: row.pool,
+      imageUrl: row.image_url,
       signalAt: row.signal_at,
       signalLevel: row.signal_level,
       signalMcap: row.signal_market_cap_usd,
@@ -60,6 +62,7 @@ export function createTracker(cfg) {
     c.snap = snap;
     if (snap.name) c.name = snap.name;
     if (snap.symbol) c.symbol = snap.symbol;
+    if (snap.imageUrl) c.imageUrl = snap.imageUrl;
     if ((snap.marketCapUsd || 0) > c.peakMcap) {
       c.peakMcap = snap.marketCapUsd;
       c.peakMcapAt = now;
@@ -115,6 +118,7 @@ export function createTracker(cfg) {
       symbol: c.symbol,
       graduatedAt: c.graduatedAt,
       pool: c.pool,
+      imageUrl: c.imageUrl || '',
       status: c.status,
       flags: c.flags.slice(),
       buys5m: s.buys5m || 0,

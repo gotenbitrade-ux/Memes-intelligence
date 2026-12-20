@@ -2,197 +2,190 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e0f11">
 <title>MEME INTELLIGENCE</title>
 <style>
-  :root { --bg:#0d0f12; --panel:#151920; --line:#232a34; --text:#e6e9ee; --dim:#8a94a3; --strong:#3ddc84; --cand:#f5c542; --warn:#ff6b6b; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-  header { padding:16px 20px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; }
-  h1 { margin:0; font-size:18px; letter-spacing:.08em; }
-  .tag { color:var(--dim); }
-  .stats { display:flex; gap:10px; padding:14px 20px; flex-wrap:wrap; }
-  .stat { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 14px; min-width:120px; }
-  .stat b { display:block; font-size:20px; }
-  .stat span { color:var(--dim); font-size:12px; }
-  .tabs { padding:0 20px; display:flex; gap:8px; flex-wrap:wrap; }
-  .tabs button { background:none; border:1px solid var(--line); color:var(--dim); padding:6px 12px; border-radius:6px; cursor:pointer; font:inherit; }
-  .tabs button.on { color:var(--text); border-color:var(--text); }
-  .wrap { padding:14px 20px 40px; overflow-x:auto; }
-  table { width:100%; border-collapse:collapse; }
-  th, td { text-align:right; padding:8px 10px; border-bottom:1px solid var(--line); white-space:nowrap; }
-  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2), th:last-child, td:last-child { text-align:left; }
-  th { color:var(--dim); font-weight:normal; font-size:12px; }
-  .pill { padding:2px 8px; border-radius:999px; font-size:11px; }
-  .strong { background:rgba(61,220,132,.15); color:var(--strong); }
-  .candidate { background:rgba(245,197,66,.15); color:var(--cand); }
-  .watching, .expired { background:#222; color:var(--dim); }
-  .warn { color:var(--warn); }
-  a { color:inherit; }
-  .empty { color:var(--dim); padding:30px 0; text-align:center !important; white-space:normal; }
-  tr.coin { cursor:pointer; }
-  tr.coin:hover td { background:#11151b; }
-  tr.detail td { text-align:left; background:var(--panel); white-space:normal; }
-  .ath { display:flex; gap:10px; flex-wrap:wrap; padding:6px 0; }
-  .ath div { border:1px solid var(--line); border-radius:8px; padding:8px 12px; min-width:130px; }
-  .ath b { display:block; font-size:16px; }
-  .ath span { color:var(--dim); font-size:11px; }
-  .up { color:var(--strong); } .down { color:var(--warn); }
-  .rules { padding:0 20px; color:var(--dim); font-size:12px; }
-  .trade { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0; }
-  .trade input { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 8px; width:90px; font:inherit; }
-  .btn { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 12px; cursor:pointer; font:inherit; }
-  .btn.buy { border-color:var(--strong); color:var(--strong); }
-  .btn.sell { border-color:var(--warn); color:var(--warn); padding:4px 8px; font-size:12px; }
+  :root {
+    --bg:#0e0f11; --card:#16181c; --card2:#1c1f25; --line:#262a31; --text:#f1f3f5; --dim:#8b93a1; --dim2:#5d6470;
+    --green:#5cf29a; --green-d:#1f3b2b; --red:#ff5c6c; --red-d:#3b1f24; --yellow:#ffd25c; --yellow-d:#3a321c;
+    --radius:14px;
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; background:var(--bg); color:var(--text); }
+  body { font:14px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding-bottom:env(safe-area-inset-bottom); }
+  a { color:inherit; text-decoration:none; }
+  button { font:inherit; color:inherit; }
+
+  .top { position:sticky; top:0; z-index:5; background:rgba(14,15,17,.9); backdrop-filter:blur(10px); border-bottom:1px solid var(--line); }
+  .bar { max-width:1280px; margin:0 auto; padding:12px 16px; display:flex; align-items:center; gap:12px; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:800; letter-spacing:.02em; }
+  .mark { width:30px; height:30px; border-radius:9px; background:linear-gradient(135deg, var(--green), #2bd6c3); display:grid; place-items:center; color:#06130c; font-weight:900; font-size:15px; }
+  .brand small { display:block; font-weight:500; color:var(--dim); font-size:11px; letter-spacing:0; }
+  .live { margin-left:auto; display:flex; align-items:center; gap:6px; color:var(--dim); font-size:12px; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--dim2); }
+  .dot.on { background:var(--green); box-shadow:0 0 0 0 rgba(92,242,154,.6); animation:pulse 2s infinite; }
+  @keyframes pulse { 70% { box-shadow:0 0 0 7px rgba(92,242,154,0); } 100% { box-shadow:0 0 0 0 rgba(92,242,154,0); } }
+
+  main { max-width:1280px; margin:0 auto; padding:14px 16px 40px; }
+
+  .stats { display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; scrollbar-width:none; }
+  .stats::-webkit-scrollbar { display:none; }
+  .chip { flex:0 0 auto; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:8px 12px; }
+  .chip b { display:block; font-size:17px; }
+  .chip span { color:var(--dim); font-size:11px; }
+
+  .tabs { display:flex; gap:6px; margin:14px 0 6px; overflow-x:auto; scrollbar-width:none; }
+  .tabs::-webkit-scrollbar { display:none; }
+  .tab { flex:0 0 auto; border:1px solid var(--line); background:transparent; color:var(--dim); padding:7px 14px; border-radius:999px; cursor:pointer; font-weight:600; font-size:13px; }
+  .tab.on { background:var(--green); color:#06130c; border-color:var(--green); }
+  .rules { color:var(--dim2); font-size:12px; margin:6px 2px 14px; }
+
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:12px; cursor:pointer; transition:border-color .15s, transform .15s; display:flex; flex-direction:column; gap:10px; }
+  .card:hover { border-color:#3a404a; transform:translateY(-1px); }
+  .card.strong { border-color:rgba(92,242,154,.45); }
+  .head { display:flex; gap:12px; align-items:center; }
+  .img { width:64px; height:64px; border-radius:12px; flex:0 0 64px; background:var(--card2); display:grid; place-items:center; font-weight:800; font-size:22px; color:var(--dim); overflow:hidden; }
+  .img img { width:100%; height:100%; object-fit:cover; }
+  .who { min-width:0; flex:1; }
+  .sym { font-weight:800; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .nm { color:var(--dim); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mc { font-size:13px; margin-top:2px; }
+  .mc b { color:var(--green); font-size:15px; }
+  .badge { font-size:10px; font-weight:800; letter-spacing:.05em; padding:3px 8px; border-radius:999px; white-space:nowrap; align-self:flex-start; }
+  .b-strong { background:var(--green-d); color:var(--green); }
+  .b-candidate, .b-open { background:var(--yellow-d); color:var(--yellow); }
+  .b-watching, .b-expired, .b-closed { background:var(--card2); color:var(--dim); }
+
+  .meter { height:6px; border-radius:999px; background:var(--red-d); overflow:hidden; }
+  .meter i { display:block; height:100%; background:var(--green); border-radius:999px; }
+  .mrow { display:flex; justify-content:space-between; font-size:11px; color:var(--dim); margin-bottom:4px; }
+  .mrow .g { color:var(--green); } .mrow .r { color:var(--red); }
+
+  .kv { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; }
+  .kv div { background:var(--card2); border-radius:9px; padding:6px 8px; min-width:0; }
+  .kv span { display:block; color:var(--dim2); font-size:10px; }
+  .kv b { font-size:13px; white-space:nowrap; }
+  .up { color:var(--green) !important; } .down { color:var(--red) !important; }
+  .flags { display:flex; flex-wrap:wrap; gap:5px; }
+  .flag { font-size:11px; padding:2px 8px; border-radius:999px; background:var(--red-d); color:var(--red); }
+  .flag.info { background:var(--card2); color:var(--dim); }
+  .foot { display:flex; justify-content:space-between; color:var(--dim2); font-size:11px; }
+  .empty { grid-column:1/-1; text-align:center; color:var(--dim); padding:50px 16px; background:var(--card); border:1px dashed var(--line); border-radius:var(--radius); }
+
+  .backdrop { position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:10; display:none; }
+  .sheet { position:fixed; z-index:11; left:50%; bottom:0; transform:translate(-50%, 110%); width:min(560px, 100%); max-height:90vh; overflow:auto; background:var(--card); border:1px solid var(--line); border-radius:20px 20px 0 0; padding:16px 16px calc(20px + env(safe-area-inset-bottom)); transition:transform .22s ease, visibility 0s .22s; visibility:hidden; }
+  .sheet.on { transform:translate(-50%, 0); visibility:visible; transition:transform .22s ease; }
+  .grab { width:40px; height:4px; border-radius:4px; background:var(--line); margin:0 auto 12px; }
+  .links { display:flex; gap:8px; margin:12px 0; }
+  .lnk { flex:1; text-align:center; padding:9px; border-radius:10px; background:var(--card2); border:1px solid var(--line); font-size:13px; font-weight:600; }
+  .ath { display:grid; grid-template-columns:repeat(2, 1fr); gap:8px; margin:12px 0; }
+  .ath div { background:var(--card2); border-radius:12px; padding:10px; }
+  .ath span { display:block; color:var(--dim); font-size:11px; }
+  .ath b { font-size:17px; }
+  .buybox { background:var(--card2); border:1px solid var(--line); border-radius:14px; padding:12px; margin-top:12px; }
+  .buybox h4 { margin:0 0 8px; font-size:14px; }
+  .quick { display:flex; gap:6px; margin-bottom:8px; }
+  .quick button { flex:1; background:var(--card); border:1px solid var(--line); border-radius:9px; padding:7px 0; cursor:pointer; font-weight:600; }
+  .amt { display:flex; gap:8px; }
+  .amt input { flex:1; min-width:0; background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:11px 12px; color:var(--text); font:inherit; font-size:16px; }
+  .btn { border:0; border-radius:10px; padding:11px 16px; font-weight:800; cursor:pointer; }
+  .btn.buy { background:var(--green); color:#06130c; }
+  .btn.sell { background:var(--red-d); color:var(--red); padding:8px 10px; font-size:12px; }
+  .btn.ghost { background:var(--card2); color:var(--dim); border:1px solid var(--line); padding:7px 12px; font-size:12px; }
   .btn:disabled { opacity:.5; cursor:wait; }
-  #toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:var(--panel); border:1px solid var(--line); padding:10px 16px; border-radius:8px; display:none; max-width:90vw; z-index:9; }
+  .note { color:var(--dim2); font-size:11px; margin-top:8px; word-break:break-all; }
+
+  .port { background:linear-gradient(135deg, #17261e, var(--card)); border:1px solid var(--line); border-radius:var(--radius); padding:16px; margin-bottom:12px; display:flex; flex-wrap:wrap; gap:16px; align-items:flex-end; }
+  .port .big { font-size:30px; font-weight:800; }
+  .port span { color:var(--dim); font-size:12px; display:block; }
+  .port .reset { margin-left:auto; }
+  .sells { display:flex; gap:6px; }
+  .sells .btn { flex:1; }
+
+  #toast { position:fixed; left:50%; bottom:calc(20px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:#22262d; border:1px solid var(--line); padding:11px 16px; border-radius:12px; display:none; z-index:20; max-width:92vw; font-size:13px; box-shadow:0 10px 30px rgba(0,0,0,.4); }
+  @media (max-width:560px) { .brand small { display:none; } }
+  @media (max-width:420px) { .kv { grid-template-columns:repeat(2, 1fr); } .grid { grid-template-columns:1fr; } }
 </style>
 </head>
 <body>
-<header>
-  <h1>MEME INTELLIGENCE</h1>
-  <span class="tag">Detect before trend · koin pump.fun yang sudah lulus ke PumpSwap · data gratis PumpPortal + DexScreener</span>
-  <span class="tag" id="updated"></span>
-</header>
-
-<div class="stats" id="stats"></div>
-
-<div class="tabs">
-  <button data-v="signals" class="on">Riwayat sinyal</button>
-  <button data-v="live">Sedang bersinyal</button>
-  <button data-v="all">Semua koin lulus</button>
-  <button data-v="paper">Paper trade</button>
-</div>
-<p class="rules" id="rules"></p>
-
-<div class="wrap">
-  <table>
-    <thead id="head"><tr>
-      <th>Koin</th><th>Status</th><th>Lulus</th><th>Beli 5m</th><th>Jual 5m</th><th>Rata2/trx</th>
-      <th>Vol 5m $</th><th>Likuiditas $</th><th>MCap $</th><th>Harga 5m</th><th>Catatan</th>
-    </tr></thead>
-    <tbody id="rows"></tbody>
-  </table>
+<div class="top">
+  <div class="bar">
+    <div class="brand"><div class="mark">M</div><div>MEME INTELLIGENCE<small>Detect before trend · koin lulus ke PumpSwap</small></div></div>
+    <div class="live"><span class="dot" id="dot"></span><span id="updated">memuat…</span></div>
+  </div>
 </div>
 
+<main>
+  <div class="stats" id="stats"></div>
+  <div class="tabs">
+    <button class="tab on" data-v="signals">🔥 Riwayat sinyal</button>
+    <button class="tab" data-v="live">⚡ Sedang bersinyal</button>
+    <button class="tab" data-v="all">🎓 Semua koin lulus</button>
+    <button class="tab" data-v="paper">💼 Paper trade</button>
+  </div>
+  <div class="rules" id="rules"></div>
+  <div id="port"></div>
+  <div class="grid" id="grid"></div>
+</main>
+
+<div class="backdrop" id="backdrop"></div>
+<div class="sheet" id="sheet"></div>
 <div id="toast"></div>
+
 <script>
 let view = 'signals';
-let coinHead = null;
+let pageVersion = null;
 let busy = false;
+let coins = [];
+let sheetMint = null;
+let lastAmount = 50;
 let pin = '';
 try { pin = localStorage.getItem('paperPin') || ''; } catch {}
-let pageVersion = null;
-const open = new Set();
-let lastAmount = 50;
+
 const $ = (id) => document.getElementById(id);
 const label = { strong:'KUAT', candidate:'KANDIDAT', watching:'DIPANTAU', expired:'SELESAI' };
-const flagText = {
-  bot: '<span class="warn">kemungkinan bot (trx receh)</span>',
-  sell: '<span class="warn">jual menang</span>',
-  dump: '<span class="warn">harga turun</span>',
-  lowliq: '<span class="warn">likuiditas tipis</span>',
-};
+const flagText = { bot:'🤖 kemungkinan bot', sell:'📉 jual menang', dump:'⚠️ harga turun', lowliq:'💧 likuiditas tipis' };
+const RULES = 'Sinyal dinilai tiap menit dari 5 menit terakhir: beli ≥ 55%, rata-rata ≥ $25/trx, likuiditas ≥ $10K, harga naik. Kandidat ≥ 30 beli & vol ≥ $3K · Kuat ≥ 80 beli & vol ≥ $10K.';
 
-const RULES = 'Sinyal = dalam 5 menit terakhir: transaksi beli ≥ 55%, rata-rata per transaksi ≥ $25 (bukan bot receh), likuiditas ≥ $10K, harga naik. Kandidat: ≥ 30 beli & volume ≥ $3K. Kuat: ≥ 80 beli & volume ≥ $10K. Koin dipantau 24 jam setelah lulus.';
-$('rules').textContent = RULES;
-
-document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
-  document.querySelectorAll('.tabs button').forEach((x) => x.classList.remove('on'));
-  b.classList.add('on'); view = b.dataset.v; load();
-});
-
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+const usd = (n) => { n = Number(n) || 0; const a = Math.abs(n); return a >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : a >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : n.toFixed(0); };
+const pct = (n) => n == null ? '-' : (n > 0 ? '+' : '') + Number(n).toFixed(0) + '%';
+const money = (n) => (n < 0 ? '-$' : '$') + Math.abs(Number(n) || 0).toFixed(2);
+const tinyPrice = (n) => { n = Number(n) || 0; return n >= 0.01 ? '$' + n.toFixed(4) : '$' + n.toPrecision(3); };
+const hhmm = (ms) => ms ? new Date(ms).toLocaleTimeString('id-ID', { hour:'2-digit', minute:'2-digit' }) : '-';
+const cls = (n) => n == null ? '' : n >= 0 ? 'up' : 'down';
 function age(ms) {
   if (!ms) return '-';
   const m = Math.floor((Date.now() - ms) / 60000);
-  return m < 60 ? m + 'm' : Math.floor(m / 60) + 'j ' + (m % 60) + 'm';
+  return m < 1 ? 'baru saja' : m < 60 ? m + 'm' : Math.floor(m / 60) + 'j ' + (m % 60) + 'm';
 }
-function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-const usd = (n) => { n = Number(n) || 0; return n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : n.toFixed(0); };
-const pct = (n) => n == null ? '-' : (n > 0 ? '+' : '') + Number(n).toFixed(0) + '%';
-const hhmm = (ms) => ms ? new Date(ms).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-';
-
-function detail(c) {
-  const peak = c.peak_market_cap_usd || 0, now = c.market_cap_usd || 0, sig = c.signal_market_cap_usd;
-  const fromPeak = peak ? ((now - peak) / peak) * 100 : null;
-  const sinceSignal = sig ? ((now - sig) / sig) * 100 : null;
-  const peakFromSignal = sig ? ((peak - sig) / sig) * 100 : null;
-  const cls = (n) => n == null ? '' : n >= 0 ? 'up' : 'down';
-  return `<tr class="detail"><td colspan="11">
-    <div class="ath">
-      <div><b>$${usd(peak)}</b><span>ATH market cap (sejak lulus) · jam ${hhmm(c.peak_market_cap_at)}</span></div>
-      <div><b>$${usd(now)}</b><span>Market cap sekarang</span></div>
-      <div><b class="${cls(fromPeak)}">${pct(fromPeak)}</b><span>Jarak dari ATH</span></div>
-      <div><b>${sig != null ? '$' + usd(sig) : '-'}</b><span>Market cap saat sinyal pertama · jam ${hhmm(c.signal_at)}</span></div>
-      <div><b class="${cls(sinceSignal)}">${pct(sinceSignal)}</b><span>Hasil sejak sinyal</span></div>
-      <div><b class="${cls(peakFromSignal)}">${pct(peakFromSignal)}</b><span>Naik maksimal setelah sinyal</span></div>
-    </div>
-    <div class="trade">
-      <span>Paper trade:</span> $<input type="number" min="1" step="1" value="${lastAmount}" id="amt-${esc(c.mint)}">
-      <button class="btn buy" data-buy="${esc(c.mint)}">Beli (virtual)</button>
-      <span class="tag">harga diambil langsung dari DexScreener saat diklik · biaya+slippage 1.5%</span>
-    </div>
-    <span class="tag">ATH dihitung dari cek DexScreener tiap menit sejak koin lulus, jadi puncak sesaat di antara cek bisa terlewat. Mint: ${esc(c.mint)}</span>
-  </td></tr>`;
+function initials(c) {
+  const letter = esc((c.symbol || '?').replace(/^\$/, '').slice(0, 2).toUpperCase());
+  const hue = [...(c.mint || 'x')].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 360;
+  return `<div class="img" style="background:hsl(${hue} 45% 22%);color:hsl(${hue} 80% 75%)">${letter}</div>`;
 }
-
-async function load() {
-  if (busy) return;
-  if (view === 'paper') return loadPaper();
-  if (coinHead) { $('head').innerHTML = coinHead; $('rules').textContent = RULES; }
-  try {
-    const [sum, coins] = await Promise.all([
-      fetch('/api/summary').then((r) => r.json()),
-      fetch('/api/coins?limit=200&view=' + view).then((r) => r.json()),
-    ]);
-    if (pageVersion && sum.version && sum.version !== pageVersion) return location.reload();
-    pageVersion = sum.version || pageVersion;
-    const e = sum.engine;
-    $('stats').innerHTML = [
-      ['Kandidat kuat 24j', sum.strong24h ?? 0],
-      ['Kandidat 24j', sum.candidate24h ?? 0],
-      ['Sedang bersinyal', sum.liveNow ?? 0],
-      ['Koin lulus dipantau', e ? e.active : '-'],
-      ['Koin lulus 24j', sum.graduated24h ?? 0],
-    ].map(([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join('');
-    const engineAge = e ? Math.round((Date.now() - e.ts) / 1000) : null;
-    $('updated').textContent = engineAge == null ? 'mesin belum jalan' : `mesin update ${engineAge} dtk lalu`;
-
-    const emptyText = {
-      signals: 'Belum ada sinyal. Koin lulus ke PumpSwap cuma puluhan per jam, dan saringannya ketat, jadi sinyal memang jarang.',
-      live: 'Tidak ada koin yang sedang bersinyal saat ini.',
-      all: 'Belum ada koin lulus yang dipantau. Tunggu beberapa menit.',
-    }[view];
-    $('rows').innerHTML = coins.length ? coins.map((c) => {
-      const notes = (c.flags || '').split(',').filter(Boolean).map((f) => flagText[f] || esc(f));
-      if (c.signal_level && c.status !== c.signal_level) notes.unshift(`pernah ${label[c.signal_level]} jam ${hhmm(c.signal_at)}`);
-      const link = c.pair_url || `https://dexscreener.com/solana/${c.mint}`;
-      return `<tr class="coin" data-mint="${esc(c.mint)}">
-        <td><a href="${esc(link)}" target="_blank" rel="noopener">${esc(c.symbol) || '?'}</a> <span class="tag">${esc(c.name).slice(0, 24)}</span> <a class="tag" href="https://pump.fun/coin/${esc(c.mint)}" target="_blank" rel="noopener">pump</a></td>
-        <td><span class="pill ${esc(c.status)}">${label[c.status] || esc(c.status)}</span></td>
-        <td>${age(c.created_at)}</td>
-        <td>${c.buys_5m ?? 0}</td>
-        <td>${c.sells_5m ?? 0}</td>
-        <td>$${(Number(c.avg_trade_5m_usd) || 0).toFixed(0)}</td>
-        <td>${usd(c.volume_5m_usd)}</td>
-        <td>${usd(c.liquidity_usd)}</td>
-        <td>${usd(c.market_cap_usd)}</td>
-        <td>${pct(c.price_change_5m)}</td>
-        <td>${notes.join(' · ')}</td>
-      </tr>${open.has(c.mint) ? detail(c) : ''}`;
-    }).join('') : `<tr><td colspan="11" class="empty">${emptyText}</td></tr>`;
-  } catch (err) {
-    $('updated').textContent = 'gagal tampilkan data: ' + (err && err.message || err);
-  }
+function avatar(c) {
+  if (!c.image_url) return initials(c);
+  return `<div class="img"><img loading="lazy" src="${esc(c.image_url)}" alt="" data-fallback="${esc(c.mint)}"></div>`;
 }
+// gambar gagal dimuat -> ganti dengan inisial
+document.addEventListener('error', (e) => {
+  const img = e.target;
+  if (img.tagName !== 'IMG' || !img.dataset.fallback) return;
+  const box = img.parentNode;
+  const c = coins.find((x) => x.mint === img.dataset.fallback) || { mint: img.dataset.fallback, symbol: '?' };
+  box.outerHTML = initials(c);
+}, true);
 
 function toast(msg) {
   const t = $('toast'); t.textContent = msg; t.style.display = 'block';
-  clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 4000);
+  clearTimeout(toast.h); toast.h = setTimeout(() => (t.style.display = 'none'), 4000);
 }
 
 async function post(path, body) {
-  const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, pin }) });
+  const r = await fetch(path, { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify({ ...body, pin }) });
   const d = await r.json();
   if (r.status === 403) {
     const p = prompt('Masukkan PIN paper trade:');
@@ -205,85 +198,208 @@ async function post(path, body) {
 async function act(btn, fn) {
   if (busy) return;
   busy = true; btn.disabled = true;
-  try { await fn(); } catch (err) { toast(err.message); }
+  try { await fn(); } catch (err) { toast('⚠️ ' + err.message); }
   busy = false; btn.disabled = false;
   load();
 }
 
-const money = (n) => (n < 0 ? '-$' : '$') + Math.abs(Number(n) || 0).toFixed(2);
-const tinyPrice = (n) => { n = Number(n) || 0; return n >= 0.01 ? '$' + n.toFixed(4) : '$' + n.toPrecision(3); };
+/* ---------- Kartu koin ---------- */
+function coinCard(c) {
+  const t = (c.buys_5m || 0) + (c.sells_5m || 0);
+  const buyPct = t ? Math.round((c.buys_5m / t) * 100) : 0;
+  const flags = (c.flags || '').split(',').filter(Boolean).map((f) => `<span class="flag">${flagText[f] || esc(f)}</span>`);
+  if (c.signal_level && c.status !== c.signal_level) flags.unshift(`<span class="flag info">pernah ${label[c.signal_level]} ${hhmm(c.signal_at)}</span>`);
+  return `<div class="card ${c.status === 'strong' ? 'strong' : ''}" data-mint="${esc(c.mint)}">
+    <div class="head">
+      ${avatar(c)}
+      <div class="who">
+        <div class="sym">${esc(c.symbol) || '?'}</div>
+        <div class="nm">${esc(c.name)}</div>
+        <div class="mc">MC <b>$${usd(c.market_cap_usd)}</b> <span class="${cls(c.price_change_5m)}">${pct(c.price_change_5m)}</span></div>
+      </div>
+      <span class="badge b-${esc(c.status)}">${label[c.status] || esc(c.status)}</span>
+    </div>
+    <div>
+      <div class="mrow"><span class="g">Beli ${c.buys_5m || 0}</span><span>5 menit</span><span class="r">Jual ${c.sells_5m || 0}</span></div>
+      <div class="meter"><i style="width:${buyPct}%"></i></div>
+    </div>
+    <div class="kv">
+      <div><span>Vol 5m</span><b>$${usd(c.volume_5m_usd)}</b></div>
+      <div><span>Rata2/trx</span><b>$${(Number(c.avg_trade_5m_usd) || 0).toFixed(0)}</b></div>
+      <div><span>Likuiditas</span><b>$${usd(c.liquidity_usd)}</b></div>
+      <div><span>Vol 1j</span><b>$${usd(c.volume_1h_usd)}</b></div>
+    </div>
+    ${flags.length ? `<div class="flags">${flags.join('')}</div>` : ''}
+    <div class="foot"><span>lulus ${age(c.created_at)} lalu</span><span>${c.signal_at ? 'sinyal ' + hhmm(c.signal_at) : ''}</span></div>
+  </div>`;
+}
+
+function sheetHtml(c) {
+  const peak = c.peak_market_cap_usd || 0, now = c.market_cap_usd || 0, sig = c.signal_market_cap_usd;
+  const fromPeak = peak ? ((now - peak) / peak) * 100 : null;
+  const sinceSignal = sig ? ((now - sig) / sig) * 100 : null;
+  const peakFromSignal = sig ? ((peak - sig) / sig) * 100 : null;
+  const link = c.pair_url || `https://dexscreener.com/solana/${c.mint}`;
+  return `<div class="grab"></div>
+    <div class="head">${avatar(c)}<div class="who"><div class="sym">${esc(c.symbol) || '?'}</div><div class="nm">${esc(c.name)}</div>
+      <div class="mc">MC <b>$${usd(now)}</b> <span class="${cls(c.price_change_5m)}">${pct(c.price_change_5m)} 5m</span></div></div>
+      <span class="badge b-${esc(c.status)}">${label[c.status] || esc(c.status)}</span></div>
+    <div class="links">
+      <a class="lnk" href="${esc(link)}" target="_blank" rel="noopener">📊 DexScreener</a>
+      <a class="lnk" href="https://pump.fun/coin/${esc(c.mint)}" target="_blank" rel="noopener">💊 pump.fun</a>
+    </div>
+    <div class="ath">
+      <div><span>ATH market cap (sejak lulus)</span><b>$${usd(peak)}</b><span>jam ${hhmm(c.peak_market_cap_at)}</span></div>
+      <div><span>Jarak dari ATH</span><b class="${cls(fromPeak)}">${pct(fromPeak)}</b></div>
+      <div><span>MC saat sinyal pertama</span><b>${sig != null ? '$' + usd(sig) : '-'}</b><span>jam ${hhmm(c.signal_at)}</span></div>
+      <div><span>Hasil sejak sinyal</span><b class="${cls(sinceSignal)}">${pct(sinceSignal)}</b><span>naik maks ${pct(peakFromSignal)}</span></div>
+    </div>
+    <div class="buybox">
+      <h4>Beli virtual (paper trade)</h4>
+      <div class="quick">${[25, 50, 100, 250].map((v) => `<button data-q="${v}">$${v}</button>`).join('')}</div>
+      <div class="amt"><input id="amt" type="number" inputmode="decimal" min="1" step="1" value="${lastAmount}"><button class="btn buy" id="buyBtn">Beli</button></div>
+      <div class="note">Harga diambil langsung dari DexScreener saat tombol ditekan · biaya + slippage 1,5% · uang virtual, bukan uang asli.</div>
+    </div>
+    <div class="note">ATH dihitung dari cek tiap menit sejak koin lulus, jadi puncak sesaat di antara cek bisa terlewat.<br>Mint: ${esc(c.mint)}</div>`;
+}
+
+function openSheet(mint) {
+  const c = coins.find((x) => x.mint === mint);
+  if (!c) return;
+  sheetMint = mint;
+  $('sheet').innerHTML = sheetHtml(c);
+  $('backdrop').style.display = 'block';
+  requestAnimationFrame(() => $('sheet').classList.add('on'));
+  $('amt').oninput = (e) => (lastAmount = Number(e.target.value) || lastAmount);
+  $('sheet').querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => { $('amt').value = b.dataset.q; lastAmount = Number(b.dataset.q); }));
+  $('buyBtn').onclick = (e) => {
+    const amount = Number($('amt').value || 0);
+    act(e.target, async () => {
+      const p = await post('/api/paper/buy', { mint, usd: amount });
+      toast(`✅ Beli ${p.symbol} $${amount} di ${tinyPrice(p.entry_price)} (MC $${usd(p.entry_mcap)})`);
+      closeSheet();
+    });
+  };
+}
+function closeSheet() {
+  sheetMint = null;
+  $('sheet').classList.remove('on');
+  $('backdrop').style.display = 'none';
+}
+$('backdrop').onclick = closeSheet;
+
+/* ---------- Paper trade ---------- */
+function posCard(p) {
+  const sells = p.status === 'open'
+    ? `<div class="sells"><button class="btn sell" data-sell="${p.id}" data-f="0.25">Jual 25%</button><button class="btn sell" data-sell="${p.id}" data-f="0.5">Jual 50%</button><button class="btn sell" data-sell="${p.id}" data-f="1">Jual semua</button></div>`
+    : '';
+  const stale = p.status === 'open' && p.price_at && Date.now() - p.price_at > 3 * 60000;
+  return `<div class="card">
+    <div class="head">
+      ${avatar({ symbol:p.symbol, mint:p.mint, image_url:p.image_url })}
+      <div class="who"><div class="sym">${esc(p.symbol) || '?'}</div><div class="nm">${esc(p.name)}</div>
+        <div class="mc">Untung/rugi <b class="${cls(p.pnl_usd)}">${money(p.pnl_usd)}</b> <span class="${cls(p.pnl_pct)}">${pct(p.pnl_pct)}</span></div></div>
+      <span class="badge b-${p.status}">${p.status === 'open' ? 'TERBUKA' : 'DITUTUP'}</span>
+    </div>
+    <div class="kv">
+      <div><span>Modal</span><b>${money(p.size_usd)}</b></div>
+      <div><span>Nilai</span><b>${money(p.value_usd)}</b></div>
+      <div><span>Harga beli</span><b>${tinyPrice(p.entry_price)}</b></div>
+      <div><span>Sekarang</span><b>${tinyPrice(p.last_price)}${stale ? ' ⏳' : ''}</b></div>
+      <div><span>MC beli</span><b>$${usd(p.entry_mcap)}</b></div>
+      <div><span>MC sekarang</span><b>$${usd(p.last_mcap)}</b></div>
+      <div><span>Naik maks</span><b class="${cls(p.peak_pct)}">${pct(p.peak_pct)}</b></div>
+      <div><span>Sinyal</span><b>${label[p.signal_level] || '-'}</b></div>
+    </div>
+    ${sells}
+    <div class="foot"><span>dibeli ${age(p.opened_at)} lalu${p.status === 'closed' ? ' · ditutup ' + hhmm(p.closed_at) : ''}</span><a href="${esc(p.pair_url || 'https://dexscreener.com/solana/' + p.mint)}" target="_blank" rel="noopener">📊 chart</a></div>
+  </div>`;
+}
 
 async function loadPaper() {
+  const [d, sum] = await Promise.all([fetch('/api/paper').then((r) => r.json()), fetch('/api/summary').then((r) => r.json())]);
+  header(sum);
+  const s = d.summary;
+  const imgs = Object.fromEntries(coins.map((c) => [c.mint, c.image_url]));
+  $('rules').textContent = `Paper trade manual · modal awal ${money(s.startBalanceUsd)} · biaya + slippage ${s.costPct}% tiap beli dan jual · beli dari kartu koin di tab lain.`;
+  $('port').innerHTML = `<div class="port">
+    <div><span>Total aset</span><div class="big">${money(s.equityUsd)}</div></div>
+    <div><span>Untung/rugi</span><b class="${cls(s.totalPnlUsd)}" style="font-size:20px">${money(s.totalPnlUsd)}</b></div>
+    <div><span>Saldo tunai</span><b style="font-size:20px">${money(s.cashUsd)}</b></div>
+    <div><span>Posisi terbuka</span><b style="font-size:20px">${s.open}</b></div>
+    <div><span>Win rate</span><b style="font-size:20px">${s.winRate == null ? '-' : Math.round(s.winRate * 100) + '%'}</b><span>${s.wins}/${s.closed} ditutup untung</span></div>
+    <button class="btn ghost reset" id="reset">Reset saldo</button>
+  </div>`;
+  $('reset').onclick = (e) => { if (confirm('Hapus semua posisi dan kembalikan saldo awal?')) act(e.target, () => post('/api/paper/reset', {})); };
+  $('grid').innerHTML = d.positions.length
+    ? d.positions.map((p) => posCard({ ...p, image_url: imgs[p.mint] })).join('')
+    : '<div class="empty">💼 Belum ada posisi.<br>Buka tab sinyal atau koin lulus, ketuk kartu koin, lalu tekan Beli.</div>';
+}
+
+/* ---------- Umum ---------- */
+function header(sum) {
+  if (pageVersion && sum.version && sum.version !== pageVersion) return location.reload();
+  pageVersion = sum.version || pageVersion;
+  const e = sum.engine;
+  const engineAge = e ? Math.round((Date.now() - e.ts) / 1000) : null;
+  $('dot').className = 'dot' + (engineAge != null && engineAge < 60 ? ' on' : '');
+  $('updated').textContent = engineAge == null ? 'mesin belum jalan' : `live · ${engineAge} dtk lalu`;
+  $('stats').innerHTML = [
+    ['🟢 Kuat 24j', sum.strong24h ?? 0],
+    ['🟡 Kandidat 24j', sum.candidate24h ?? 0],
+    ['⚡ Bersinyal', sum.liveNow ?? 0],
+    ['👀 Dipantau', e ? e.active : '-'],
+    ['🎓 Lulus 24j', sum.graduated24h ?? 0],
+  ].map(([k, v]) => `<div class="chip"><b>${v}</b><span>${k}</span></div>`).join('');
+}
+
+async function load() {
+  if (busy) return;
   try {
-    const d = await fetch('/api/paper').then((r) => r.json());
-    const s = d.summary;
-    $('stats').innerHTML = [
-      ['Total aset', money(s.equityUsd)],
-      ['Untung/rugi total', `<span class="${s.totalPnlUsd >= 0 ? 'up' : 'down'}">${money(s.totalPnlUsd)}</span>`],
-      ['Saldo tunai', money(s.cashUsd)],
-      ['Posisi terbuka', s.open],
-      ['Win rate (posisi ditutup)', s.winRate == null ? '-' : Math.round(s.winRate * 100) + '% (' + s.wins + '/' + s.closed + ')'],
-    ].map(([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join('');
-    $('rules').innerHTML = `Paper trade manual: uang virtual, modal awal ${money(s.startBalanceUsd)}. Beli dari tombol di detail koin (klik baris koin di tab lain). Biaya+slippage ${s.costPct}% tiap beli dan jual. <button class="btn" id="reset">Reset saldo</button>`;
-    $('reset').onclick = (e) => { if (confirm('Hapus semua posisi dan kembalikan saldo awal?')) act(e.target, () => post('/api/paper/reset', {})); };
-    $('head').innerHTML = `<tr><th>Koin</th><th>Status</th><th>Dibeli</th><th>Modal</th><th>Harga beli</th><th>Harga sekarang</th><th>Naik maks</th><th>Nilai</th><th>Untung/rugi</th><th>Sinyal saat beli</th><th>Jual</th></tr>`;
-    $('rows').innerHTML = d.positions.length ? d.positions.map((p) => {
-      const cls = p.pnl_usd >= 0 ? 'up' : 'down';
-      const sellBtns = p.status === 'open'
-        ? `<button class="btn sell" data-sell="${p.id}" data-f="0.25">25%</button> <button class="btn sell" data-sell="${p.id}" data-f="0.5">50%</button> <button class="btn sell" data-sell="${p.id}" data-f="1">Semua</button>`
-        : `<span class="tag">ditutup ${hhmm(p.closed_at)}</span>`;
-      const stale = p.status === 'open' && p.price_at && Date.now() - p.price_at > 3 * 60000 ? ' <span class="warn">(harga lama)</span>' : '';
-      return `<tr>
-        <td><a href="${esc(p.pair_url || 'https://dexscreener.com/solana/' + p.mint)}" target="_blank" rel="noopener">${esc(p.symbol) || '?'}</a> <span class="tag">${esc(p.name).slice(0, 20)}</span></td>
-        <td><span class="pill ${p.status === 'open' ? 'candidate' : 'expired'}">${p.status === 'open' ? 'TERBUKA' : 'DITUTUP'}</span></td>
-        <td>${age(p.opened_at)} lalu</td>
-        <td>${money(p.size_usd)}</td>
-        <td>${tinyPrice(p.entry_price)} <span class="tag">mcap ${usd(p.entry_mcap)}</span></td>
-        <td>${tinyPrice(p.last_price)}${stale}</td>
-        <td class="${p.peak_pct >= 0 ? 'up' : 'down'}">${pct(p.peak_pct)}</td>
-        <td>${money(p.value_usd)}</td>
-        <td class="${cls}">${money(p.pnl_usd)} (${pct(p.pnl_pct)})</td>
-        <td>${label[p.signal_level] || '-'}</td>
-        <td>${sellBtns}</td>
-      </tr>`;
-    }).join('') : '<tr><td colspan="11" class="empty">Belum ada posisi. Buka tab Riwayat sinyal atau Semua koin lulus, klik baris koin, lalu tekan Beli (virtual).</td></tr>';
+    if (view === 'paper') {
+      if (!coins.length) coins = await fetch('/api/coins?limit=500&view=all').then((r) => r.json());
+      return await loadPaper();
+    }
+    $('port').innerHTML = '';
+    $('rules').textContent = RULES;
+    const [sum, list] = await Promise.all([
+      fetch('/api/summary').then((r) => r.json()),
+      fetch('/api/coins?limit=200&view=' + view).then((r) => r.json()),
+    ]);
+    header(sum);
+    coins = list;
+    const emptyText = {
+      signals: '🔍 Belum ada sinyal.<br>Koin lulus ke PumpSwap cuma puluhan per jam dan saringannya ketat, jadi sinyal memang jarang.',
+      live: '😴 Tidak ada koin yang sedang bersinyal saat ini.',
+      all: '⏳ Belum ada koin lulus yang dipantau. Tunggu beberapa menit.',
+    }[view];
+    $('grid').innerHTML = list.length ? list.map(coinCard).join('') : `<div class="empty">${emptyText}</div>`;
   } catch (err) {
-    $('updated').textContent = 'gagal tampilkan paper trade: ' + (err && err.message || err);
+    $('updated').textContent = 'gagal memuat: ' + (err && err.message || err);
   }
 }
 
-$('rows').addEventListener('click', (e) => {
+document.querySelectorAll('.tab').forEach((b) => (b.onclick = () => {
+  document.querySelectorAll('.tab').forEach((x) => x.classList.remove('on'));
+  b.classList.add('on'); view = b.dataset.v; $('grid').innerHTML = ''; load();
+}));
+
+$('grid').addEventListener('click', (e) => {
   if (e.target.closest('a')) return;
-  const buyBtn = e.target.closest('[data-buy]');
-  if (buyBtn) {
-    const mint = buyBtn.dataset.buy;
-    const usdVal = Number(document.getElementById('amt-' + mint)?.value || 0);
-    lastAmount = usdVal || lastAmount;
-    return act(buyBtn, async () => {
-      const p = await post('/api/paper/buy', { mint, usd: usdVal });
-      toast(`Beli ${p.symbol} senilai $${usdVal} di ${tinyPrice(p.entry_price)} (mcap $${usd(p.entry_mcap)})`);
-    });
-  }
   const sellBtn = e.target.closest('[data-sell]');
   if (sellBtn) {
     return act(sellBtn, async () => {
       const p = await post('/api/paper/sell', { id: sellBtn.dataset.sell, fraction: sellBtn.dataset.f });
-      toast(`Jual ${p.symbol}: untung/rugi sekarang ${money(p.pnl_usd)} (${pct(p.pnl_pct)})`);
+      toast(`💰 Jual ${p.symbol} · untung/rugi ${money(p.pnl_usd)} (${pct(p.pnl_pct)})`);
     });
   }
-  if (e.target.closest('input, button')) return;
-  const tr = e.target.closest('tr.coin');
-  if (!tr) return;
-  const m = tr.dataset.mint;
-  open.has(m) ? open.delete(m) : open.add(m);
-  load();
+  const card = e.target.closest('.card[data-mint]');
+  if (card) openSheet(card.dataset.mint);
 });
 
-$('rows').addEventListener('input', (e) => { if (e.target.matches('input[type=number]')) lastAmount = Number(e.target.value) || lastAmount; });
-coinHead = $('head').innerHTML;
 load();
-// jangan refresh saat sedang mengetik jumlah beli
-setInterval(() => { if (!document.activeElement || !document.activeElement.matches('#rows input')) load(); }, 10000);
+// refresh tiap 10 detik, kecuali saat panel beli sedang terbuka
+setInterval(() => { if (!sheetMint) load(); }, 10000);
 </script>
 </body>
 </html>
