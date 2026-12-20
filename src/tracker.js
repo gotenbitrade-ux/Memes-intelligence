@@ -1,130 +1,142 @@
-// Otak penghitung. Tidak tahu apa-apa soal websocket atau database,
+// Otak penghitung. Tidak tahu apa-apa soal websocket, API, atau database,
 // jadi gampang dites pakai data palsu.
+//
+// Versi gratis: koin baru datang dari PumpPortal (gratis), lalu tiap menit
+// kita ambil "foto" aktivitasnya dari DexScreener (gratis): jumlah beli/jual
+// 5 menit & 1 jam, volume, perubahan harga, market cap.
 
 export function createTracker(cfg) {
   const coins = new Map(); // mint -> state
 
-  function onNewToken(ev, now = Date.now()) {
-    if (!ev?.mint || coins.has(ev.mint)) return null;
+  function add(mint, info = {}, now = Date.now()) {
+    if (!mint || coins.has(mint)) return null;
     const c = {
-      mint: ev.mint,
-      name: ev.name || '',
-      symbol: ev.symbol || '',
-      creator: ev.traderPublicKey || '',
+      mint,
+      name: info.name || '',
+      symbol: info.symbol || '',
+      creator: info.creator || '',
       createdAt: now,
-      buys: 0,
-      sells: 0,
-      solIn: 0,
-      solOut: 0,
-      buyers: new Set(),
-      sellers: new Set(),
-      solByBuyer: new Map(),
-      marketCapSol: Number(ev.marketCapSol) || 0,
-      creatorSold: false,
+      devBuySol: Number(info.devBuySol) || 0,
+      source: info.source || 'new', // new | migration
+      snap: null, // foto terakhir dari DexScreener
+      peakBuys5m: 0,
+      snapshots: 0,
       status: 'watching', // watching | candidate | strong | dropped | expired
       decidedAt: null,
-      lastTradeAt: now,
+      first: null, // angka saat dinilai di menit ke-5
     };
-    // Pembelian awal dari pembuat koin dihitung sebagai beli,
-    // tapi pembuatnya tidak dihitung sebagai pembeli "organik".
-    const initSol = Number(ev.solAmount) || 0;
-    if (initSol > 0) c.solIn += initSol;
-    coins.set(c.mint, c);
+    coins.set(mint, c);
     return c;
   }
 
-  function onTrade(ev, now = Date.now()) {
+  function onNewToken(ev, now = Date.now()) {
+    return add(
+      ev?.mint,
+      {
+        name: ev?.name,
+        symbol: ev?.symbol,
+        creator: ev?.traderPublicKey,
+        devBuySol: ev?.solAmount,
+        source: 'new',
+      },
+      now
+    );
+  }
+
+  // Koin lulus dari bonding curve ke PumpSwap/Raydium. Kalau belum dipantau, ikut dipantau.
+  function onMigration(ev, now = Date.now()) {
     const c = coins.get(ev?.mint);
-    if (!c) return null;
-    const sol = Number(ev.solAmount) || 0;
-    const who = ev.traderPublicKey || '';
-    if (ev.txType === 'buy') {
-      c.buys++;
-      c.solIn += sol;
-      if (who && who !== c.creator) {
-        c.buyers.add(who);
-        c.solByBuyer.set(who, (c.solByBuyer.get(who) || 0) + sol);
-      }
-    } else if (ev.txType === 'sell') {
-      c.sells++;
-      c.solOut += sol;
-      if (who) c.sellers.add(who);
-      if (who && who === c.creator) c.creatorSold = true;
-    } else {
-      return null;
+    if (c) {
+      c.graduated = true;
+      return c;
     }
-    if (ev.marketCapSol != null) c.marketCapSol = Number(ev.marketCapSol) || c.marketCapSol;
-    c.lastTradeAt = now;
+    const n = add(ev?.mint, { source: 'migration' }, now);
+    if (n) n.graduated = true;
+    return n;
+  }
+
+  function onSnapshot(mint, snap) {
+    const c = coins.get(mint);
+    if (!c || !snap) return null;
+    c.snap = snap;
+    c.snapshots++;
+    if (snap.name && !c.name) c.name = snap.name;
+    if (snap.symbol && !c.symbol) c.symbol = snap.symbol;
+    c.peakBuys5m = Math.max(c.peakBuys5m, snap.buys5m || 0);
     return c;
   }
 
   function metrics(c) {
-    const trades = c.buys + c.sells;
-    const topBuyerSol = Math.max(0, ...c.solByBuyer.values());
-    const buyerSolTotal = [...c.solByBuyer.values()].reduce((a, b) => a + b, 0);
+    const s = c.snap || {};
+    const t5 = (s.buys5m || 0) + (s.sells5m || 0);
     return {
       mint: c.mint,
       name: c.name,
       symbol: c.symbol,
       creator: c.creator,
       createdAt: c.createdAt,
-      trades,
-      buys: c.buys,
-      sells: c.sells,
-      uniqueBuyers: c.buyers.size,
-      uniqueSellers: c.sellers.size,
-      solIn: round(c.solIn),
-      solOut: round(c.solOut),
-      netSol: round(c.solIn - c.solOut),
-      buyRatio: trades ? round(c.buys / trades) : 0,
-      // Porsi SOL dari 1 pembeli terbesar. Tinggi = 1 whale/bot mendominasi.
-      topBuyerShare: buyerSolTotal ? round(topBuyerSol / buyerSolTotal) : 0,
-      marketCapSol: round(c.marketCapSol),
-      creatorSold: c.creatorSold,
+      source: c.source,
+      graduated: !!c.graduated,
+      devBuySol: round(c.devBuySol),
+      buys5m: s.buys5m || 0,
+      sells5m: s.sells5m || 0,
+      buys1h: s.buys1h || 0,
+      sells1h: s.sells1h || 0,
+      buyRatio5m: t5 ? round((s.buys5m || 0) / t5) : 0,
+      peakBuys5m: c.peakBuys5m,
+      volume5mUsd: round(s.volume5mUsd || 0),
+      volume1hUsd: round(s.volume1hUsd || 0),
+      priceChange5m: s.priceChange5m ?? null,
+      priceChange1h: s.priceChange1h ?? null,
+      marketCapUsd: round(s.marketCapUsd || 0),
+      liquidityUsd: round(s.liquidityUsd || 0),
+      dexId: s.dexId || '',
+      pairUrl: s.pairUrl || '',
       status: c.status,
       decidedAt: c.decidedAt,
-      lastTradeAt: c.lastTradeAt,
+      first: c.first,
     };
   }
 
-  // Nilai koin yang sudah lewat jendela 5 menit.
+  // Nilai koin setelah lewat jendela 5 menit.
+  // Catatan: DexScreener memberi jumlah TRANSAKSI beli, bukan jumlah wallet unik.
   function classify(c) {
     const m = metrics(c);
-    if (m.uniqueBuyers < cfg.minWalletsDrop) return 'dropped';
-    const healthy = m.trades >= cfg.minTrades && m.buyRatio >= cfg.minBuyRatio;
-    if (healthy && m.uniqueBuyers >= cfg.strongWallets) return 'strong';
-    if (healthy && m.uniqueBuyers >= cfg.candidateWallets) return 'candidate';
+    const buys = Math.max(m.buys5m, m.peakBuys5m);
+    if (!c.snap || buys < cfg.minBuysDrop) return 'dropped';
+    const healthy = m.buyRatio5m >= cfg.minBuyRatio && m.volume5mUsd >= cfg.minVolume5mUsd;
+    if (healthy && buys >= cfg.strongBuys) return 'strong';
+    if (healthy && buys >= cfg.candidateBuys) return 'candidate';
     return 'dropped';
   }
 
-  // Dipanggil berkala. Mengembalikan koin yang statusnya berubah
-  // dan daftar mint yang harus berhenti dilanggan.
+  // Dipanggil berkala. Mengembalikan koin yang statusnya berubah.
   function tick(now = Date.now()) {
     const changed = [];
-    const release = [];
-    for (const c of coins.values()) {
+    for (const c of [...coins.values()]) {
       const age = now - c.createdAt;
       if (c.status === 'watching' && age >= cfg.windowMs) {
         c.status = classify(c);
         c.decidedAt = now;
+        const m = metrics(c);
+        c.first = { buys5m: Math.max(m.buys5m, m.peakBuys5m), volume5mUsd: m.volume5mUsd };
         changed.push(metrics(c));
-        if (c.status === 'dropped') release.push(c.mint);
+        if (c.status === 'dropped') coins.delete(c.mint);
       } else if ((c.status === 'candidate' || c.status === 'strong') && age >= cfg.keepWatchingMs) {
         c.status = 'expired';
         changed.push(metrics(c));
-        release.push(c.mint);
+        coins.delete(c.mint);
       }
     }
-    for (const mint of release) coins.delete(mint);
-    return { changed, release };
+    return { changed };
   }
 
-  // Kalau terlalu banyak yang dipantau, buang yang paling sepi dan masih 'watching'.
+  // Kalau terlalu banyak yang dipantau, buang yang paling lama dan masih 'watching'.
   function trimToLimit(max) {
     if (coins.size <= max) return [];
     const watching = [...coins.values()]
       .filter((c) => c.status === 'watching')
-      .sort((a, b) => a.buyers.size - b.buyers.size || a.createdAt - b.createdAt);
+      .sort((a, b) => a.peakBuys5m - b.peakBuys5m || a.createdAt - b.createdAt);
     const out = [];
     while (coins.size > max && watching.length) {
       const c = watching.shift();
@@ -138,9 +150,9 @@ export function createTracker(cfg) {
     return [...coins.values()].filter((c) => c.status !== 'watching').map(metrics);
   }
 
-  return { coins, onNewToken, onTrade, tick, trimToLimit, metrics, active };
+  return { coins, onNewToken, onMigration, onSnapshot, tick, trimToLimit, metrics, active };
 }
 
 function round(n) {
-  return Math.round(n * 1e4) / 1e4;
+  return Math.round(n * 100) / 100;
 }

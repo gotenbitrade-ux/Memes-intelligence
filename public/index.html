@@ -35,7 +35,7 @@
 <body>
 <header>
   <h1>MEME INTELLIGENCE</h1>
-  <span class="tag">Detect before trend · pump.fun via PumpPortal</span>
+  <span class="tag">Detect before trend · pump.fun · PumpPortal + DexScreener (gratis)</span>
   <span class="tag" id="updated"></span>
 </header>
 
@@ -51,8 +51,8 @@
 <div class="wrap">
   <table>
     <thead><tr>
-      <th>Koin</th><th>Status</th><th>Umur</th><th>Wallet beli</th><th>Transaksi</th>
-      <th>Beli %</th><th>Net SOL</th><th>MCap SOL</th><th>Top buyer %</th><th>Catatan</th>
+      <th>Koin</th><th>Status</th><th>Umur</th><th>Beli 5m</th><th>Jual 5m</th>
+      <th>Beli %</th><th>Vol 5m $</th><th>Vol 1j $</th><th>MCap $</th><th>Harga 5m</th><th>Catatan</th>
     </tr></thead>
     <tbody id="rows"></tbody>
   </table>
@@ -86,27 +86,33 @@ async function load() {
       ['Kandidat 24j', l.candidate || 0],
       ['Koin dipantau', e ? e.active : '-'],
       ['Koin baru / 15 dtk', e ? e.new_tokens : '-'],
+      ['Cek DexScreener / 15 dtk', e ? e.trades : '-'],
     ].map(([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join('');
     const engineAge = e ? Math.round((Date.now() - e.ts) / 1000) : null;
     $('updated').textContent = engineAge == null ? 'mesin belum jalan' : `mesin update ${engineAge} dtk lalu`;
 
+    const usd = (n) => n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : Math.round(n);
+    const pct = (n) => n == null ? '-' : (n > 0 ? '+' : '') + Number(n).toFixed(0) + '%';
     $('rows').innerHTML = coins.length ? coins.map((c) => {
       const notes = [];
-      if (c.creator_sold) notes.push('<span class="warn">dev sudah jual</span>');
-      if (c.top_buyer_share > 0.3) notes.push('<span class="warn">1 wallet dominan</span>');
+      if (c.graduated) notes.push('lulus ke DEX');
+      if (c.dev_buy_sol >= 5) notes.push(`dev beli ${c.dev_buy_sol} SOL`);
+      if (c.price_change_5m != null && c.price_change_5m <= -40) notes.push('<span class="warn">harga anjlok</span>');
+      const link = c.pair_url || `https://dexscreener.com/solana/${c.mint}`;
       return `<tr>
-        <td><a href="https://pump.fun/coin/${esc(c.mint)}" target="_blank" rel="noopener">${esc(c.symbol) || '?'}</a> <span class="tag">${esc(c.name).slice(0, 24)}</span></td>
+        <td><a href="${esc(link)}" target="_blank" rel="noopener">${esc(c.symbol) || '?'}</a> <span class="tag">${esc(c.name).slice(0, 24)}</span> <a class="tag" href="https://pump.fun/coin/${esc(c.mint)}" target="_blank" rel="noopener">pump</a></td>
         <td><span class="pill ${esc(c.status)}">${label[c.status] || esc(c.status)}</span></td>
         <td>${age(c.created_at)}</td>
-        <td>${c.unique_buyers}${c.first_window_buyers != null ? ` <span class="tag">(${c.first_window_buyers} @5m)</span>` : ''}</td>
-        <td>${c.trades}</td>
-        <td>${Math.round(c.buy_ratio * 100)}%</td>
-        <td>${c.net_sol.toFixed(2)}</td>
-        <td>${c.market_cap_sol.toFixed(1)}</td>
-        <td>${Math.round(c.top_buyer_share * 100)}%</td>
+        <td>${c.buys_5m}${c.first_buys_5m != null ? ` <span class="tag">(${c.first_buys_5m} @5m)</span>` : ''}</td>
+        <td>${c.sells_5m}</td>
+        <td>${Math.round(c.buy_ratio_5m * 100)}%</td>
+        <td>${usd(c.volume_5m_usd)}</td>
+        <td>${usd(c.volume_1h_usd)}</td>
+        <td>${usd(c.market_cap_usd)}</td>
+        <td>${pct(c.price_change_5m)}</td>
         <td>${notes.join(' · ')}</td>
       </tr>`;
-    }).join('') : '<tr><td colspan="10" class="empty">Belum ada koin yang lolos. Tunggu mesin jalan beberapa menit.</td></tr>';
+    }).join('') : '<tr><td colspan="11" class="empty">Belum ada koin yang lolos. Tunggu mesin jalan beberapa menit.</td></tr>';
   } catch (err) {
     $('updated').textContent = 'gagal ambil data';
   }

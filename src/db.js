@@ -3,35 +3,47 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
+const COLUMNS = [
+  'mint TEXT PRIMARY KEY',
+  'name TEXT',
+  'symbol TEXT',
+  'creator TEXT',
+  'created_at INTEGER',
+  'source TEXT',
+  'graduated INTEGER',
+  'dev_buy_sol REAL',
+  'status TEXT',
+  'decided_at INTEGER',
+  'buys_5m INTEGER',
+  'sells_5m INTEGER',
+  'buys_1h INTEGER',
+  'sells_1h INTEGER',
+  'buy_ratio_5m REAL',
+  'peak_buys_5m INTEGER',
+  'volume_5m_usd REAL',
+  'volume_1h_usd REAL',
+  'price_change_5m REAL',
+  'price_change_1h REAL',
+  'market_cap_usd REAL',
+  'liquidity_usd REAL',
+  'dex_id TEXT',
+  'pair_url TEXT',
+  'first_buys_5m INTEGER',
+  'first_volume_5m_usd REAL',
+  'updated_at INTEGER',
+];
+
 export function openDb(path) {
   mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
+  db.exec('PRAGMA journal_mode = WAL;');
+
+  // Tabel versi lama (berbasis langganan transaksi berbayar) diganti otomatis.
+  const cols = db.prepare("SELECT name FROM pragma_table_info('coins')").all().map((r) => r.name);
+  if (cols.length && !cols.includes('buys_5m')) db.exec('DROP TABLE coins;');
+
   db.exec(`
-    PRAGMA journal_mode = WAL;
-    CREATE TABLE IF NOT EXISTS coins (
-      mint TEXT PRIMARY KEY,
-      name TEXT,
-      symbol TEXT,
-      creator TEXT,
-      created_at INTEGER,
-      status TEXT,
-      decided_at INTEGER,
-      trades INTEGER,
-      buys INTEGER,
-      sells INTEGER,
-      unique_buyers INTEGER,
-      unique_sellers INTEGER,
-      sol_in REAL,
-      sol_out REAL,
-      net_sol REAL,
-      buy_ratio REAL,
-      top_buyer_share REAL,
-      market_cap_sol REAL,
-      creator_sold INTEGER,
-      first_window_buyers INTEGER,
-      first_window_trades INTEGER,
-      updated_at INTEGER
-    );
+    CREATE TABLE IF NOT EXISTS coins (${COLUMNS.join(', ')});
     CREATE INDEX IF NOT EXISTS idx_coins_status ON coins(status, decided_at);
     CREATE TABLE IF NOT EXISTS stats (
       ts INTEGER PRIMARY KEY,
@@ -42,19 +54,24 @@ export function openDb(path) {
   `);
 
   const upsert = db.prepare(`
-    INSERT INTO coins (mint, name, symbol, creator, created_at, status, decided_at, trades, buys, sells,
-      unique_buyers, unique_sellers, sol_in, sol_out, net_sol, buy_ratio, top_buyer_share, market_cap_sol,
-      creator_sold, first_window_buyers, first_window_trades, updated_at)
-    VALUES (:mint, :name, :symbol, :creator, :createdAt, :status, :decidedAt, :trades, :buys, :sells,
-      :uniqueBuyers, :uniqueSellers, :solIn, :solOut, :netSol, :buyRatio, :topBuyerShare, :marketCapSol,
-      :creatorSold, :firstBuyers, :firstTrades, :updatedAt)
+    INSERT INTO coins (mint, name, symbol, creator, created_at, source, graduated, dev_buy_sol, status, decided_at,
+      buys_5m, sells_5m, buys_1h, sells_1h, buy_ratio_5m, peak_buys_5m, volume_5m_usd, volume_1h_usd,
+      price_change_5m, price_change_1h, market_cap_usd, liquidity_usd, dex_id, pair_url,
+      first_buys_5m, first_volume_5m_usd, updated_at)
+    VALUES (:mint, :name, :symbol, :creator, :createdAt, :source, :graduated, :devBuySol, :status, :decidedAt,
+      :buys5m, :sells5m, :buys1h, :sells1h, :buyRatio5m, :peakBuys5m, :volume5mUsd, :volume1hUsd,
+      :priceChange5m, :priceChange1h, :marketCapUsd, :liquidityUsd, :dexId, :pairUrl,
+      :firstBuys, :firstVolume, :updatedAt)
     ON CONFLICT(mint) DO UPDATE SET
-      status = excluded.status,
-      trades = excluded.trades, buys = excluded.buys, sells = excluded.sells,
-      unique_buyers = excluded.unique_buyers, unique_sellers = excluded.unique_sellers,
-      sol_in = excluded.sol_in, sol_out = excluded.sol_out, net_sol = excluded.net_sol,
-      buy_ratio = excluded.buy_ratio, top_buyer_share = excluded.top_buyer_share,
-      market_cap_sol = excluded.market_cap_sol, creator_sold = excluded.creator_sold,
+      name = excluded.name, symbol = excluded.symbol,
+      status = excluded.status, graduated = excluded.graduated,
+      buys_5m = excluded.buys_5m, sells_5m = excluded.sells_5m,
+      buys_1h = excluded.buys_1h, sells_1h = excluded.sells_1h,
+      buy_ratio_5m = excluded.buy_ratio_5m, peak_buys_5m = excluded.peak_buys_5m,
+      volume_5m_usd = excluded.volume_5m_usd, volume_1h_usd = excluded.volume_1h_usd,
+      price_change_5m = excluded.price_change_5m, price_change_1h = excluded.price_change_1h,
+      market_cap_usd = excluded.market_cap_usd, liquidity_usd = excluded.liquidity_usd,
+      dex_id = excluded.dex_id, pair_url = excluded.pair_url,
       updated_at = excluded.updated_at
   `);
 
@@ -64,24 +81,41 @@ export function openDb(path) {
 
   return {
     db,
-    saveCoin(m, { first = false } = {}) {
+    saveCoin(m) {
       upsert.run({
-        mint: m.mint, name: m.name, symbol: m.symbol, creator: m.creator,
-        createdAt: m.createdAt, status: m.status,
-        trades: m.trades, buys: m.buys, sells: m.sells,
-        uniqueBuyers: m.uniqueBuyers, uniqueSellers: m.uniqueSellers,
-        solIn: m.solIn, solOut: m.solOut, netSol: m.netSol, buyRatio: m.buyRatio,
-        topBuyerShare: m.topBuyerShare, marketCapSol: m.marketCapSol,
-        creatorSold: m.creatorSold ? 1 : 0,
+        mint: m.mint,
+        name: m.name,
+        symbol: m.symbol,
+        creator: m.creator,
+        createdAt: m.createdAt,
+        source: m.source,
+        graduated: m.graduated ? 1 : 0,
+        devBuySol: m.devBuySol,
+        status: m.status,
         decidedAt: m.decidedAt ?? null,
-        // Angka 5 menit pertama disimpan sekali, untuk bahan setel patokan nanti
-        firstBuyers: first ? m.uniqueBuyers : null,
-        firstTrades: first ? m.trades : null,
+        buys5m: m.buys5m,
+        sells5m: m.sells5m,
+        buys1h: m.buys1h,
+        sells1h: m.sells1h,
+        buyRatio5m: m.buyRatio5m,
+        peakBuys5m: m.peakBuys5m,
+        volume5mUsd: m.volume5mUsd,
+        volume1hUsd: m.volume1hUsd,
+        priceChange5m: m.priceChange5m,
+        priceChange1h: m.priceChange1h,
+        marketCapUsd: m.marketCapUsd,
+        liquidityUsd: m.liquidityUsd,
+        dexId: m.dexId,
+        pairUrl: m.pairUrl,
+        // Angka saat dinilai di menit ke-5, disimpan sekali untuk bahan setel patokan
+        firstBuys: m.first?.buys5m ?? null,
+        firstVolume: m.first?.volume5mUsd ?? null,
         updatedAt: Date.now(),
       });
     },
-    saveStat(newTokens, trades, active) {
-      insertStat.run(Date.now(), newTokens, trades, active);
+    // kolom "trades" di tabel stats sekarang berisi jumlah panggilan DexScreener
+    saveStat(newTokens, apiCalls, active) {
+      insertStat.run(Date.now(), newTokens, apiCalls, active);
     },
     listCoins({ status, limit = 100 } = {}) {
       const where = status ? 'WHERE status = ?' : "WHERE status IN ('strong','candidate','expired')";
