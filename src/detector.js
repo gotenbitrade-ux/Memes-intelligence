@@ -14,6 +14,7 @@ import { checkHolders, makeRpc } from './holders.js';
 import { createTelegram } from './telegram.js';
 import { createSmartCoins } from './smartcoins.js';
 import { createHaikuStore } from './haiku-store.js';
+import { createJudge } from './haiku.js';
 
 const store = openDb(config.dbPath);
 const tracker = createTracker(config);
@@ -21,6 +22,13 @@ const paper = createPaper(store.db, config.paper);
 const smart = createSmart(store.db);
 const smartCoins = createSmartCoins(store.db);
 const haiku = createHaikuStore(store.db, config.haiku);
+const judge = createJudge({ store: haiku, cfg: config.haiku, log: (...a) => console.log(new Date().toISOString(), ...a) });
+if (judge.enabled) {
+  // Evaluasi harian Haiku: sekali sehari mulai 09.00 WIB (setelah evaluasi detektor 08.47)
+  setInterval(() => {
+    if (new Date(Date.now() + 7 * 3600e3).getUTCHours() >= 9) judge.dailyEval({ paperRows: paper.list() });
+  }, 10 * 60 * 1000);
+}
 const smartHolderQueue = new Map(); // mint -> pairAddress (koin dibeli smart money, perlu cek holder)
 const telegram = createTelegram(store.db, { log: (...a) => console.log(new Date().toISOString(), ...a) });
 const SITE_URL = process.env.SITE_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : '');
@@ -126,6 +134,8 @@ async function poll() {
           const m = tracker.metrics(c);
           store.logSignal(m);
           store.trackSignal(m);
+          // Juri AI: tiap koin bersinyal dinilai Haiku satu kali (tidak menunggu, tidak menghambat detektor)
+          if (judge.enabled && !haiku.hasJudged(mint)) judge.judge(m, smart.attach([{ mint }])[0]?.smart || []);
           if (m.tier === 'kuat') telegram.notifySignal(m, SITE_URL).catch((e) => log('telegram error', e?.message || e));
         } else if (!c) {
           // Koin sudah tidak dipantau tapi pernah bersinyal: hasilnya tetap diikuti 24 jam lagi

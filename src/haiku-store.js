@@ -82,6 +82,7 @@ export function createHaikuStore(db, cfg) {
   };
 
   return {
+    db,
     // Sudah pernah dinilai? (anti-duplikat)
     hasJudged(mint) {
       return !!db.prepare('SELECT 1 FROM haiku_journal WHERE mint = ?').get(mint);

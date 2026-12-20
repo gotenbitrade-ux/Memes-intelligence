@@ -57,3 +57,58 @@ test('halaman /belajar: teks koin di-escape (anti jebakan dari pembuat koin)', (
   assert.ok(html.includes('&lt;script&gt;'));
   assert.ok(html.includes('Learning Center'));
 });
+
+import { createJudge, parseJson, setLessonStatus } from '../src/haiku.js';
+
+const fakeApi = (reply, usage = { input_tokens: 3500, output_tokens: 350 }) => {
+  const calls = [];
+  const f = async (url, opt) => {
+    calls.push(JSON.parse(opt.body));
+    return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: reply }], usage }) };
+  };
+  f.calls = calls;
+  return f;
+};
+const coin = { mint: 'Kpump', symbol: 'K', name: 'Koin', tier: 'sedang', marketCapUsd: 90000, holders: { top10Pct: 14 }, flags: [] };
+
+test('juri: menilai sekali, mencatat alasan & biaya, tidak bisa naikkan LEMAH jadi KUAT', async () => {
+  const h = createHaikuStore(new DatabaseSync(':memory:'), { ...config.haiku, enabled: true });
+  const f = fakeApi('{"label":"kuat","setup":"lulus + smart money","alasan":"holder sehat","tanda_bahaya":[],"salah_kalau":"MC < 70K"}');
+  const j = createJudge({ store: h, cfg: { ...config.haiku, enabled: true }, apiKey: 'x', fetchImpl: f, log: () => {} });
+  assert.equal(await j.judge(coin), 'kuat');
+  assert.equal(await j.judge(coin), null); // anti-duplikat
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.calls[0].model, 'claude-haiku-5-5');
+  assert.equal(await j.judge({ ...coin, mint: 'Lpump', tier: 'lemah' }), 'sedang');
+  assert.equal(h.journal().find((r) => r.mint === 'Kpump').reason, 'holder sehat');
+  assert.equal(h.usage().today.calls, 2);
+});
+
+test('juri: jawaban rusak = tidak dicatat, error tercatat; stop saat lewat batas', async () => {
+  const cfg = { ...config.haiku, enabled: true, maxCallsPerDay: 1 };
+  const h = createHaikuStore(new DatabaseSync(':memory:'), cfg);
+  const j = createJudge({ store: h, cfg, apiKey: 'x', fetchImpl: fakeApi('maaf'), log: () => {} });
+  assert.equal(await j.judge(coin), null);
+  assert.equal(h.hasJudged('Kpump'), false);
+  assert.equal(await j.judge({ ...coin, mint: 'Zpump' }), null); // batas 1 panggilan tercapai
+  assert.equal(h.usage().today.calls, 1);
+});
+
+test('evaluasi harian: laporan, usulan pelajaran hanya kalau sampel cukup, setujui/buang', async () => {
+  const cfg = { ...config.haiku, enabled: true };
+  const h = createHaikuStore(new DatabaseSync(':memory:'), cfg);
+  h.record({ mint: 'A', verdict: 'kuat', mcap: 100 });
+  const reply = JSON.stringify({ ringkasan: 'ok', usulan_aturan_detektor: ['bundle max 2'], pelajaran_baru: [{ teks: 'bundle ≥3 = tolak', sampel: 22, bukti: '17/22 anjlok' }, { teks: 'kebetulan', sampel: 3 }], buang_pelajaran: [] });
+  const j = createJudge({ store: h, cfg, apiKey: 'x', fetchImpl: fakeApi(reply), log: () => {} });
+  assert.ok(await j.dailyEval());
+  assert.equal(await j.dailyEval(), null); // sekali sehari
+  const ls = h.lessons();
+  assert.equal(ls.length, 1);
+  assert.equal(ls[0].status, 'usulan');
+  setLessonStatus(h.db, cfg, ls[0].id, 'setujui');
+  assert.equal(h.activeLessons().length, 1);
+  setLessonStatus(h.db, cfg, ls[0].id, 'buang');
+  assert.equal(h.activeLessons().length, 0);
+  assert.equal(h.reports()[0].proposals[0], 'bundle max 2');
+  assert.deepEqual(parseJson('x {"a":1} y'), { a: 1 });
+});

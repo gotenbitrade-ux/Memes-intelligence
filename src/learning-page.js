@@ -41,7 +41,7 @@ function lessonList(lessons, cfg) {
   if (!lessons.length) return '<div class="empty">Belum ada pelajaran. Pelajaran pertama muncul dari evaluasi harian, setelah satu jenis setup punya minimal ' + cfg.minSamplesForLesson + ' koin.</div>';
   const group = (st) => lessons.filter((l) => l.status === st);
   const item = (l) => `<li class="lesson ${esc(l.status)}"><div>${esc(l.text)}</div>
-    <small>${l.setup ? '🏷️ ' + esc(l.setup) + ' · ' : ''}${l.evidence ? '📊 ' + esc(l.evidence) + ' · ' : ''}${l.samples ? l.samples + ' koin · ' : ''}${when(l.updated_at || l.created_at)}${l.note ? ' · 📝 ' + esc(l.note) : ''}</small></li>`;
+    <small>${l.setup ? '🏷️ ' + esc(l.setup) + ' · ' : ''}${l.evidence ? '📊 ' + esc(l.evidence) + ' · ' : ''}${l.samples ? l.samples + ' koin · ' : ''}${when(l.updated_at || l.created_at)}${l.note ? ' · 📝 ' + esc(l.note) : ''}</small>${l.status === 'usulan' ? `<div class="acts"><button data-id="${l.id}" data-a="setujui">✅ Setujui</button><button data-id="${l.id}" data-a="buang">🗑️ Buang</button></div>` : l.status === 'aktif' ? `<div class="acts"><button data-id="${l.id}" data-a="buang">🗑️ Buang</button></div>` : ''}</li>`;
   const active = group('aktif');
   const prop = group('usulan');
   const gone = group('dibuang');
@@ -85,7 +85,7 @@ function journalCard(j, cfg) {
   </article>`;
 }
 
-export function learningHtml({ cfg, usage, metrics, lessons, reports, journal, overBudget }) {
+export function learningHtml({ cfg, usage, metrics, lessons, reports, journal, overBudget, pin = false }) {
   const t = usage.today;
   const status = !cfg.enabled
     ? `<span class="pill d">⏸️ Belum aktif</span><p class="note">Haiku menyala setelah <b>ANTHROPIC_API_KEY</b> diisi di Variables server (Railway). Jangan tempel key di chat atau di kode.</p>`
@@ -144,6 +144,7 @@ export function learningHtml({ cfg, usage, metrics, lessons, reports, journal, o
   .kv span { display:block; color:var(--dim2); font-size:10px; } .kv b { font-size:12px; white-space:nowrap; }
   .setup { font-size:12px; color:var(--dim); } .why { margin:0; font-size:13px; } .inv { margin:0; font-size:12px; color:var(--dim); }
   .flags { display:flex; flex-wrap:wrap; gap:5px; } .flags span { font-size:11px; padding:2px 8px; border-radius:999px; background:var(--red-d); color:var(--red); }
+  .acts { display:flex; gap:6px; margin-top:6px; } .acts button { border:1px solid var(--line); background:var(--card2); color:var(--text); border-radius:8px; padding:4px 10px; font:inherit; font-size:12px; cursor:pointer; }
   .lnks { font-size:11px; color:var(--dim2); } .lnks a { color:var(--dim); text-decoration:none; }
 </style></head><body>
 <div class="top"><a href="/" aria-label="kembali">‹</a><div><b>📚 Learning Center</b><small>Pusat belajar & jurnal juri AI · Claude Haiku 5.5</small></div><a class="rl" href="/aturan" title="Aturan detektor">📖</a></div>
@@ -206,6 +207,14 @@ export function learningHtml({ cfg, usage, metrics, lessons, reports, journal, o
 
 </main>
 <script>
+  const NEED_PIN = ${pin ? 'true' : 'false'};
+  document.querySelectorAll('.acts button').forEach((b) => b.onclick = async () => {
+    const pin = NEED_PIN ? prompt('Masukkan PIN') : '';
+    if (NEED_PIN && pin === null) return;
+    b.disabled = true;
+    const r = await fetch('/api/lessons', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: b.dataset.id, action: b.dataset.a, pin }) }).then((x) => x.json()).catch(() => ({ error: 'Gagal terhubung.' }));
+    if (r.error) { alert(r.error); b.disabled = false; } else location.reload();
+  });
   document.querySelectorAll('.filters button').forEach((b) => b.onclick = () => {
     document.querySelectorAll('.filters button').forEach((x) => x.classList.toggle('on', x === b));
     const f = b.dataset.f;

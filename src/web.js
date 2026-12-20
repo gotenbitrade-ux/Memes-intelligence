@@ -12,6 +12,7 @@ import { rulesHtml } from './rules-page.js';
 import { createSmartCoins, judgeSmartCoin } from './smartcoins.js';
 import { createHaikuStore } from './haiku-store.js';
 import { learningHtml } from './learning-page.js';
+import { setLessonStatus } from './haiku.js';
 
 const store = openDb(config.dbPath);
 const paper = createPaper(store.db, config.paper);
@@ -66,6 +67,11 @@ createServer(async (req, res) => {
       if (!coin) return json(res, { error: 'Koin tidak ditemukan.' }, 400);
       store.block(coin.mint, coin.symbol, 'ditandai bot dari web');
       return json(res, { ok: true, symbol: coin.symbol });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/lessons') {
+      const body = await readJson(req);
+      if (PIN && body.pin !== PIN) return json(res, { error: 'PIN salah.' }, 403);
+      return json(res, setLessonStatus(store.db, config.haiku, body.id, String(body.action || '')));
     }
     if (req.method === 'POST' && url.pathname.startsWith('/api/smart/')) {
       const body = await readJson(req);
@@ -167,6 +173,7 @@ function learningView() {
     lessons: haiku.lessons(),
     reports: haiku.reports(),
     journal: haiku.journal({ limit: 300 }),
+    pin: !!PIN,
   });
 }
 
