@@ -4,6 +4,7 @@
 import { config as c } from './config.js';
 
 export const CHANGELOG = [
+  ['2026-12-20', 'Halaman "💎 Dibeli smart money": semua koin pump.fun yang BARU dibeli wallet smart money (48 jam) dipindai dengan saringan detektor dan diberi putusan LOLOS (KUAT/SEDANG/LEMAH) / WASPADA / BAHAYA. Koin lulus < 24 jam yang dibeli smart money ikut dipantau detektor.'],
   ['2026-12-20', 'Saringan honeypot: ≥ 100 beli tapi jual < 5% dari beli (1 jam atau 24 jam) = koin dikeluarkan permanen. Top 10 holder < 3% = sebaran tidak wajar, gagal cek holder. Alasan: ABF (MC naik vertikal ke $4,7 juta, ±2.000 beli, nyaris 0 jual) lolos sebagai SEDANG.'],
   ['2026-12-20', 'Saringan "baru lulus lalu dibuang": sinyal hanya kalau MC ≥ $60K dan likuiditas ≥ $20K, dan koin sudah lulus ≥ 30 menit (dari 15). Label LEMAH tidak lagi tampil sebagai sinyal. Alasan: ZENITH, WORK, Z3R0, SOU, Vivarium bersinyal di MC ±$28–40K & likuiditas ±$10K lalu anjlok, padahal holdernya terlihat sehat; paper trade yang untung rata-rata MC > $800K & likuiditas > $70K.'],
   ['2026-12-20', 'Batas dev holdings dinaikkan dari 5% ke 8%. Alasan (pemilik): di meme coin orang membeli dalam jumlah supply, 1–2% per wallet itu lumrah; dev ≤ 5% masih wajar untuk distribusi/airdrop. Skor: dev ≤ 5% tetap dapat poin.'],
@@ -69,6 +70,12 @@ export function rulesHtml() {
       'Poin: porsi beli 5 menit (maks 20), rata-rata per transaksi (maks 10), likuiditas (maks 10), volume level KUAT (+10), tren 1 jam (+5), sebaran 10 holder teratas (maks 15), tanpa bundle/sumber SOL sama (maks 10), dev sudah lepas (0% = 5, ≤ 5% = 3), holder bukan wallet baru (+5). Harga 5 menit sudah naik > 25%: −10.',
       '🟢 <b>KUAT</b> = skor ≥ 70. 🟡 <b>SEDANG</b> = 45–69. ⚪ <b>LEMAH</b> = di bawah 45. Koin yang holdernya belum bisa dicek paling tinggi SEDANG.',
       '📲 Hanya sinyal <b>KUAT</b> yang dikirim ke Telegram, sekali per koin. Label <b>LEMAH</b> tidak ditampilkan sebagai sinyal (masuk blok "tidak berlaku lagi" untuk evaluasi).',
+    ]],
+    ['4c. Halaman 💎 Dibeli smart money', [
+      'Tiap 2 menit isi wallet smart money dipindai. Koin pump.fun yang muncul setelah wallet pertama kali dipindai = <b>pembelian baru</b> (isi lama wallet tidak dihitung).',
+      '🔴 <b>BAHAYA</b>: honeypot, gagal cek holder (top 10, holder terbesar, dev, bundle, sumber SOL sama, wallet baru), atau sudah dikeluarkan detektor.',
+      `🟡 <b>WASPADA</b>: masih di bonding curve, MC < ${usd(c.minMcapForSignal)}, likuiditas < ${usd(c.minLiquidityForSignal)}, 5 menit terakhir lebih banyak jual, harga 1 jam turun ≥ 30%, atau holder belum dicek.`,
+      '🟢 <b>LOLOS</b>: tidak ada tanda bahaya/waspada; diberi label KUAT/SEDANG/LEMAH dengan skor yang sama seperti detektor.',
     ]],
     ['5. Tanda waspada di daftar koin', [
       '🤖 <b>bot</b>: transaksi banyak tapi receh. Koin ini disembunyikan.',

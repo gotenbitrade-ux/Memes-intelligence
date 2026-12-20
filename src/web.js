@@ -9,6 +9,7 @@ import { fetchSnapshots } from './dexscreener.js';
 import { createSmart, resolveWallet } from './smart.js';
 import { outcome, summarize, maxMult } from './evaluate.js';
 import { rulesHtml } from './rules-page.js';
+import { createSmartCoins, judgeSmartCoin } from './smartcoins.js';
 
 const store = openDb(config.dbPath);
 const paper = createPaper(store.db, config.paper);
@@ -38,6 +39,7 @@ createServer(async (req, res) => {
         return json(res, smart.attach(store.listCoins({ view, limit, maxAgeMs: config.keepWatchingMs })));
       }
       if (url.pathname === '/api/signals') return json(res, signalsView());
+      if (url.pathname === '/api/smartcoins') return json(res, smartCoinsView());
       if (url.pathname === '/api/summary') return json(res, { ...store.summary(), version: VERSION });
       if (url.pathname === '/api/smart') return json(res, smart.list());
       if (url.pathname === '/api/paper') return json(res, { summary: paper.summary(), positions: paper.list(), pin: !!PIN });
@@ -145,6 +147,32 @@ function signalsView() {
     invalid: rows.filter((r) => r.invalid),
     eval: summarize(rows.filter((r) => !r.is_blocked)),
   };
+}
+
+// Halaman koin yang baru dibeli smart money + hasil pindaian
+let smartCoinsDb = null;
+function smartCoinsView() {
+  smartCoinsDb ||= createSmartCoins(store.db);
+  const buys = smart.recentBuys(Date.now() - 48 * 3600e3).slice(0, 150);
+  const rows = smartCoinsDb.rows(buys.map((b) => b.mint));
+  const blocked = new Set(store.blockedMints());
+  return buys.map((b) => {
+    const r = rows.get(b.mint) || {};
+    const s = r.snap;
+    const j = judgeSmartCoin(s, r.holders, config);
+    if (blocked.has(b.mint) && j.verdict !== 'bahaya') {
+      j.verdict = 'bahaya';
+      j.bad.push('🚫 sudah dikeluarkan detektor (bot/honeypot)');
+    }
+    return {
+      mint: b.mint, firstSeen: b.firstSeen, wallets: b.wallets,
+      name: s?.name || '', symbol: s?.symbol || '', image_url: s?.imageUrl || '',
+      dexId: s?.dexId || '', pairUrl: s?.pairUrl || '', pairCreatedAt: s?.pairCreatedAt || null,
+      mcap: s?.marketCapUsd || 0, liquidity: s?.liquidityUsd || 0, pc1h: s?.priceChange1h ?? null, pc5m: s?.priceChange5m ?? null,
+      buys5m: s?.buys5m || 0, sells5m: s?.sells5m || 0, vol24h: s?.volume24hUsd || 0,
+      holders: r.holders || null, scannedAt: r.scannedAt || null, ...j,
+    };
+  });
 }
 
 function json(res, data, status = 200) {

@@ -28,6 +28,10 @@ export function createSmart(db) {
   `);
   const cols = new Set(db.prepare("SELECT name FROM pragma_table_info('smart_wallets')").all().map((r) => r.name));
   if (!cols.has('token_count')) db.exec('ALTER TABLE smart_wallets ADD COLUMN token_count INTEGER');
+  if (!cols.has('full_scanned')) db.exec('ALTER TABLE smart_wallets ADD COLUMN full_scanned INTEGER DEFAULT 0');
+  const hcols = new Set(db.prepare("SELECT name FROM pragma_table_info('smart_holdings')").all().map((r) => r.name));
+  // baseline = koin yang sudah dipegang saat wallet pertama kali dipindai penuh (bukan pembelian baru)
+  if (!hcols.has('baseline')) db.exec('ALTER TABLE smart_holdings ADD COLUMN baseline INTEGER DEFAULT 0');
   const q = {
     add: db.prepare('INSERT INTO smart_wallets (address, username, added_at) VALUES (?, ?, ?) ON CONFLICT(address) DO UPDATE SET username = excluded.username'),
     remove: db.prepare('DELETE FROM smart_wallets WHERE address = ?'),
@@ -36,8 +40,12 @@ export function createSmart(db) {
       FROM smart_wallets w ORDER BY w.added_at DESC`),
     wallets: db.prepare('SELECT address, username FROM smart_wallets ORDER BY COALESCE(last_checked, 0) ASC'),
     checked: db.prepare('UPDATE smart_wallets SET last_checked = ?, last_error = ?, token_count = COALESCE(?, token_count) WHERE address = ?'),
-    upsertH: db.prepare(`INSERT INTO smart_holdings (wallet, mint, first_seen, last_seen, amount, holding) VALUES (?, ?, ?, ?, ?, 1)
+    upsertH: db.prepare(`INSERT INTO smart_holdings (wallet, mint, first_seen, last_seen, amount, holding, baseline) VALUES (?, ?, ?, ?, ?, 1, ?)
       ON CONFLICT(wallet, mint) DO UPDATE SET last_seen = excluded.last_seen, amount = excluded.amount, holding = 1`),
+    setFull: db.prepare('UPDATE smart_wallets SET full_scanned = 1 WHERE address = ?'),
+    isFull: db.prepare('SELECT full_scanned FROM smart_wallets WHERE address = ?'),
+    recent: db.prepare(`SELECT h.mint, h.wallet, h.first_seen, h.last_seen, h.holding, w.username FROM smart_holdings h
+      JOIN smart_wallets w ON w.address = h.wallet WHERE h.baseline = 0 AND h.first_seen >= ? ORDER BY h.first_seen DESC`),
     heldBy: db.prepare('SELECT mint FROM smart_holdings WHERE wallet = ? AND holding = 1'),
     exit: db.prepare('UPDATE smart_holdings SET holding = 0, last_seen = ? WHERE wallet = ? AND mint = ?'),
     forMints: db.prepare(`SELECT h.mint, h.wallet, h.first_seen, h.holding, w.username FROM smart_holdings h
@@ -67,6 +75,18 @@ export function createSmart(db) {
     return coins.map((c) => ({ ...c, smart: by.get(c.mint) || [] }));
   }
 
+  // Koin pump.fun yang BARU dibeli smart money (bukan isi lama wallet), sejak waktu tertentu
+  function recentBuys(sinceMs) {
+    const by = new Map();
+    for (const r of q.recent.all(sinceMs)) {
+      if (!by.has(r.mint)) by.set(r.mint, { mint: r.mint, firstSeen: r.first_seen, wallets: [] });
+      const g = by.get(r.mint);
+      g.firstSeen = Math.min(g.firstSeen, r.first_seen);
+      g.wallets.push({ wallet: r.wallet, username: r.username, firstSeen: r.first_seen, holding: !!r.holding, lastSeen: r.last_seen });
+    }
+    return [...by.values()].sort((a, b) => b.firstSeen - a.firstSeen);
+  }
+
   // Satu putaran cek: tiap wallet, ambil semua token yang dipegang, cocokkan dengan koin dipantau.
   async function scan(watchedMints, { gapMs = 1500, log = () => {} } = {}) {
     const watched = new Set(watchedMints);
@@ -78,11 +98,16 @@ export function createSmart(db) {
         const held = await holdings(w.address);
         const before = hits;
         const now = Date.now();
+        // Pindaian penuh pertama = isi lama wallet (baseline), bukan pembelian baru
+        const baseline = q.isFull.get(w.address)?.full_scanned ? 0 : 1;
         for (const [mint, amount] of held) {
-          if (!watched.has(mint) || !(amount > 0)) continue;
-          q.upsertH.run(w.address, mint, now, now, amount);
-          hits++;
+          if (!(amount > 0)) continue;
+          // Semua koin pump.fun dicatat (untuk halaman koin smart money); yang dipantau dihitung "cocok"
+          if (!watched.has(mint) && !mint.endsWith('pump')) continue;
+          q.upsertH.run(w.address, mint, now, now, amount, baseline);
+          if (watched.has(mint)) hits++;
         }
+        if (baseline) q.setFull.run(w.address);
         // Yang tadinya dipegang tapi sekarang tidak = sudah keluar (jual)
         for (const { mint } of q.heldBy.all(w.address)) {
           if (!(held.get(mint) > 0)) q.exit.run(now, w.address, mint);
@@ -98,7 +123,7 @@ export function createSmart(db) {
     return { wallets: wallets.length, hits };
   }
 
-  return { add, remove, list, attach, scan };
+  return { add, remove, list, attach, scan, recentBuys };
 }
 
 // Semua token yang dipegang satu wallet: Map mint -> jumlah

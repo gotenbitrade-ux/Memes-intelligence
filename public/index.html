@@ -170,6 +170,7 @@
   .rl1 .n { font-weight:800; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .tag { flex:0 0 auto; font-size:10px; font-weight:800; letter-spacing:.04em; padding:1px 6px; border-radius:6px; border:1.5px solid; }
   .tag.strong, .tag.t-kuat { color:var(--green); border-color:var(--green); } .tag.candidate, .tag.t-sedang { color:var(--yellow); border-color:var(--yellow); }
+  .tag.v-waspada { color:var(--yellow); border-color:var(--yellow); } .tag.v-bahaya { color:var(--red); border-color:var(--red); } .tag.v-menunggu { color:var(--dim); border-color:var(--dim2); }
   .tag.t-lemah { color:var(--dim); border-color:var(--dim2); }
   .av.t-kuat .img { border-color:var(--green); } .av.t-sedang .img { border-color:var(--yellow); }
   .bt-kuat { background:var(--green-d); color:var(--green); } .bt-sedang { background:var(--yellow-d); color:var(--yellow); } .bt-lemah { background:var(--card2); color:var(--dim); }
@@ -206,6 +207,7 @@
     <button class="tab on" data-v="signals">🔥 Riwayat sinyal</button>
     <button class="tab" data-v="live">⚡ Sedang bersinyal</button>
     <button class="tab" data-v="all">🎓 Semua koin lulus</button>
+    <button class="tab" data-v="smartcoins">💎 Dibeli smart money</button>
     <button class="tab" data-v="smart">🧠 Smart money</button>
     <button class="tab" data-v="paper">💼 Paper trade</button>
   </div>
@@ -584,6 +586,39 @@ function closedRow(p) {
 }
 
 /* ---------- Smart money ---------- */
+/* ---------- Koin dibeli smart money ---------- */
+const verdictTag = { lolos:'LOLOS', waspada:'WASPADA', bahaya:'BAHAYA', menunggu:'MENUNGGU' };
+async function loadSmartCoins() {
+  const list = await fetch('/api/smartcoins').then((r) => r.json());
+  $('port').innerHTML = '';
+  $('rules').textContent = 'Koin pump.fun yang BARU dibeli wallet smart money pilihanmu (48 jam terakhir), dipindai dengan saringan detektor: honeypot, holder, dev, bundle, MC & likuiditas. Isi lama wallet saat pertama ditambahkan tidak dihitung.';
+  $('grid').classList.add('list');
+  if (!list.length) {
+    $('grid').innerHTML = '<div class="empty">💎 Belum ada pembelian baru dari smart money.<br>Tambahkan wallet di tab 🧠 Smart money. Pembelian baru muncul setelah wallet dipindai (tiap 2 menit).</div>';
+    return;
+  }
+  const order = { lolos: 0, waspada: 1, menunggu: 2, bahaya: 3 };
+  list.sort((a, b) => order[a.verdict] - order[b.verdict] || b.firstSeen - a.firstSeen);
+  $('grid').innerHTML = list.map(smartCoinRow).join('');
+}
+function smartCoinRow(c) {
+  const tag = c.verdict === 'lolos' && c.tier ? `<span class="tag t-${c.tier}">${tagText[c.tier]}</span>` : `<span class="tag v-${c.verdict}">${verdictTag[c.verdict]}</span>`;
+  const who = c.wallets.map((w) => `${esc(w.username || w.wallet.slice(0, 4) + '…')}${w.holding ? '' : ' (sudah jual)'}`).join(', ');
+  const h = c.holders && !c.holders.unchecked ? `<span>👥 top10 <b>${c.holders.top10Pct}%</b> · dev <b>${c.holders.devPct ?? '-'}%</b></span>` : '';
+  const notes = [...c.bad, ...c.warn].slice(0, 3).map((x) => `<span class="flag ${c.bad.includes(x) ? '' : 'info'}">${esc(x)}</span>`).join('');
+  const href = c.pairUrl || 'https://pump.fun/coin/' + c.mint;
+  return `<a class="row" href="https://pump.fun/coin/${esc(c.mint)}" target="_blank" rel="noopener">
+    <div class="av">${avatar({ symbol:c.symbol, mint:c.mint, image_url:c.image_url })}</div>
+    <div class="rmid">
+      <div class="rl1"><span class="n">${esc(c.name || c.symbol) || c.mint.slice(0, 6) + '…'}</span>${tag}</div>
+      <div class="rl2"><span>🧠 ${who} · ${agoLong(c.firstSeen)}</span></div>
+      <div class="rl3"><span>💧<b>$${su(c.liquidity)}</b></span>${h}<span>${c.dexId === 'pumpswap' ? '🎓 lulus' : '⏳ bonding curve'}</span></div>
+      ${notes ? `<div class="rflags">${notes}</div>` : ''}
+    </div>
+    <div class="rr"><div>MC <span class="mcv">$${su(c.mcap)}</span></div><div class="${cls(c.pc1h)}">${pct(c.pc1h)} 1j</div><div>V <b>$${su(c.vol24h)}</b></div></div>
+  </a>`;
+}
+
 async function loadSmart() {
   const [list, sum] = await Promise.all([fetch('/api/smart').then((r) => r.json()), fetch('/api/summary').then((r) => r.json())]);
   header(sum);
@@ -637,6 +672,7 @@ async function load() {
       return await loadPaper();
     }
     if (view === 'smart') return await loadSmart();
+    if (view === 'smartcoins') return await loadSmartCoins();
     $('port').innerHTML = '';
     $('rules').textContent = '';
     if (view === 'signals') {

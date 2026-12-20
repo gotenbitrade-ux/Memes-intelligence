@@ -54,7 +54,7 @@ export function createTracker(cfg) {
     // Koin lama (lulus > 24 jam) atau umur tidak diketahui: abaikan
     if (!info?.graduatedAt || now - info.graduatedAt >= cfg.keepWatchingMs) return null;
     if (coins.has(info.mint)) return null;
-    return add(info?.mint, { pool: info.pool, name: info.name, graduatedAt: info.graduatedAt, source: 'trending', lastActiveAt: now }, now);
+    return add(info?.mint, { pool: info.pool, name: info.name, graduatedAt: info.graduatedAt, source: info.source || 'trending', lastActiveAt: now }, now);
   }
 
   // Pulihkan dari database setelah server restart

@@ -12,11 +12,14 @@ import { createSmart } from './smart.js';
 import { discoverTrending } from './discover.js';
 import { checkHolders, makeRpc } from './holders.js';
 import { createTelegram } from './telegram.js';
+import { createSmartCoins } from './smartcoins.js';
 
 const store = openDb(config.dbPath);
 const tracker = createTracker(config);
 const paper = createPaper(store.db, config.paper);
 const smart = createSmart(store.db);
+const smartCoins = createSmartCoins(store.db);
+const smartHolderQueue = new Map(); // mint -> pairAddress (koin dibeli smart money, perlu cek holder)
 const telegram = createTelegram(store.db, { log: (...a) => console.log(new Date().toISOString(), ...a) });
 const SITE_URL = process.env.SITE_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : '');
 if (telegram.enabled) {
@@ -148,7 +151,24 @@ async function holderWorker() {
   if (checkingHolders || !config.holders?.enabled) return;
   const now = Date.now();
   const c = [...tracker.coins.values()].find((x) => x.needHolderCheck && !(x.holderRetryAt > now));
-  if (!c) return;
+  if (!c) {
+    // Tidak ada koin detektor yang antre: cek holder koin yang dibeli smart money
+    const next = smartHolderQueue.entries().next().value;
+    if (!next) return;
+    const [mint, pair] = next;
+    smartHolderQueue.delete(mint);
+    checkingHolders = true;
+    try {
+      const h = await checkHolders(mint, pair, { rpc: holderRpc });
+      smartCoins.saveHolders(mint, h);
+      log(`holders(smart) ${mint.slice(0, 6)} top10=${h.top10Pct}% dev=${h.devPct}% bundle=${h.bundleSize} cluster=${h.clusterSize}`);
+    } catch (e) {
+      log('holders(smart) error', mint.slice(0, 6), e?.message || e);
+    } finally {
+      checkingHolders = false;
+    }
+    return;
+  }
   checkingHolders = true;
   c.needHolderCheck = false;
   try {
@@ -196,6 +216,21 @@ if (config.discover.enabled) {
   setTimeout(discover, 3000);
 }
 
+// Pindai koin yang baru dibeli smart money (48 jam terakhir): harga, honeypot, holder
+async function refreshSmartCoins() {
+  const buys = smart.recentBuys(Date.now() - 48 * 3600e3).slice(0, 150);
+  if (!buys.length) return;
+  const { snapshots } = await fetchSnapshots(buys.map((b) => b.mint));
+  const now = Date.now();
+  for (const [mint, snap] of snapshots) {
+    smartCoins.saveSnap(mint, snap);
+    if (snap.dexId === 'pumpswap' && snap.pairAddress && now - smartCoins.holdersAt(mint) > 2 * 3600e3) smartHolderQueue.set(mint, snap.pairAddress);
+    // Koin lulus < 24 jam ikut dipantau detektor biasa
+    if (snap.dexId === 'pumpswap' && snap.pairCreatedAt) tracker.onDiscover({ mint, graduatedAt: snap.pairCreatedAt, pool: snap.pairAddress, name: snap.name, source: 'smart' }, now);
+  }
+  log(`smartcoins: ${buys.length} koin dibeli smart money, ${snapshots.size} punya data, antre cek holder ${smartHolderQueue.size}`);
+}
+
 // Cek isi wallet smart money, satu putaran selesai dulu baru putaran berikutnya
 let scanning = false;
 async function smartScan() {
@@ -205,6 +240,7 @@ async function smartScan() {
     const watched = [...new Set([...tracker.coins.keys(), ...paper.openMints()])];
     const r = await smart.scan(watched, { log });
     if (r.wallets) log(`smart: selesai, wallets=${r.wallets} cocok=${r.hits}`);
+    await refreshSmartCoins();
   } catch (e) {
     log('smart error', e?.message || e);
   } finally {
