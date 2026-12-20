@@ -57,8 +57,17 @@ export function createTelegram(db, { log = () => {}, fetchImpl = fetch } = {}) {
       const text = (m.text || '').trim();
       if (text.startsWith('/start')) {
         db.prepare('INSERT OR IGNORE INTO tg_chats (chat_id, name, added_at) VALUES (?, ?, ?)').run(String(m.chat.id), m.chat.username || m.chat.first_name || '', Date.now());
-        await call('sendMessage', { chat_id: m.chat.id, text: '✅ Notifikasi MEME INTELLIGENCE aktif.\nKamu akan menerima pesan saat ada sinyal KUAT.\nKetik /stop untuk berhenti.' }).catch(() => {});
+        await call('sendMessage', { chat_id: m.chat.id, text: '✅ Notifikasi MEME INTELLIGENCE aktif.\nKamu akan menerima pesan saat ada sinyal KUAT.\nKetik /tes untuk contoh notifikasi, /stop untuk berhenti.' }).catch(() => {});
         log('telegram: chat terdaftar', m.chat.id);
+      } else if (text.startsWith('/tes') || text.startsWith('/test')) {
+        // Contoh notifikasi KUAT (data contoh, bukan sinyal asli) untuk mengecek tampilan
+        const sample = {
+          mint: 'CONTOH', symbol: 'TES', name: 'Contoh notifikasi (bukan sinyal asli)', graduatedAt: Date.now() - 85 * 60000,
+          marketCapUsd: 97344, liquidityUsd: 20896, buys5m: 435, sells5m: 304, avgTrade5mUsd: 41,
+          holders: { top10Pct: 23.3, devPct: 0.4, bundleSize: 1, clusterSize: 1 }, pairUrl: 'https://dexscreener.com/solana',
+        };
+        await call('sendMessage', { chat_id: m.chat.id, text: '🧪 TES\n\n' + formatSignal(sample, siteUrlOf()), parse_mode: 'HTML', disable_web_page_preview: true }).catch((e) => log(e.message));
+        log('telegram: pesan tes terkirim', m.chat.id);
       } else if (text.startsWith('/stop')) {
         db.prepare('DELETE FROM tg_chats WHERE chat_id = ?').run(String(m.chat.id));
         await call('sendMessage', { chat_id: m.chat.id, text: 'Notifikasi dihentikan. Kirim /start untuk mengaktifkan lagi.' }).catch(() => {});
@@ -71,26 +80,33 @@ export function createTelegram(db, { log = () => {}, fetchImpl = fetch } = {}) {
     if (!enabled) return false;
     if (db.prepare('SELECT 1 FROM tg_sent WHERE mint = ?').get(m.mint)) return false;
     db.prepare('INSERT OR IGNORE INTO tg_sent (mint, at) VALUES (?, ?)').run(m.mint, Date.now());
-    const h = m.holders || {};
-    const usd = (n) => '$' + (n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : Math.round(n || 0));
-    const esc = (s) => String(s || '').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
-    const ageMin = Math.round((Date.now() - m.graduatedAt) / 60000);
-    const text = [
-      `🟢 <b>SINYAL KUAT</b> · ${esc(m.symbol)}`,
-      `${esc(m.name)}`,
-      ``,
-      `MC ${usd(m.marketCapUsd)} · likuiditas ${usd(m.liquidityUsd)}`,
-      `Beli/jual 5m: ${m.buys5m}/${m.sells5m} · rata-rata $${Math.round(m.avgTrade5mUsd || 0)}/trx`,
-      `Umur sejak lulus: ${ageMin < 60 ? ageMin + ' menit' : Math.round(ageMin / 60) + ' jam'}`,
-      h.top10Pct != null ? `Holder: top 10 ${h.top10Pct}% · dev ${h.devPct ?? '-'}% · bundle ${h.bundleSize} · sumber sama ${h.clusterSize}` : null,
-      ``,
-      `<a href="https://pump.fun/coin/${m.mint}">pump.fun</a> · <a href="${m.pairUrl || 'https://dexscreener.com/solana/' + m.mint}">chart</a>${siteUrl ? ` · <a href="${siteUrl}">web</a>` : ''}`,
-      `Paper trade dulu. Ambil untung +50%, cut loss -30%.`,
-    ].filter((x) => x !== null).join('\n');
+    const text = formatSignal(m, siteUrl);
     const sent = await sendAll(text);
     log(`telegram: sinyal KUAT ${m.symbol} terkirim ke ${sent} chat`);
     return true;
   }
 
   return { enabled, pollUpdates, notifySignal, chatCount: () => chats().length };
+}
+
+const siteUrlOf = () => process.env.SITE_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : '');
+
+// Isi pesan sinyal KUAT
+export function formatSignal(m, siteUrl = '') {
+  const h = m.holders || {};
+  const usd = (n) => '$' + (n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : Math.round(n || 0));
+  const esc = (s) => String(s || '').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
+  const ageMin = Math.round((Date.now() - m.graduatedAt) / 60000);
+  return [
+    `🟢 <b>SINYAL KUAT</b> · ${esc(m.symbol)}`,
+    `${esc(m.name)}`,
+    ``,
+    `MC ${usd(m.marketCapUsd)} · likuiditas ${usd(m.liquidityUsd)}`,
+    `Beli/jual 5m: ${m.buys5m}/${m.sells5m} · rata-rata $${Math.round(m.avgTrade5mUsd || 0)}/trx`,
+    `Umur sejak lulus: ${ageMin < 60 ? ageMin + ' menit' : Math.round(ageMin / 60) + ' jam'}`,
+    h.top10Pct != null ? `Holder: top 10 ${h.top10Pct}% · dev ${h.devPct ?? '-'}% · bundle ${h.bundleSize} · sumber sama ${h.clusterSize}` : null,
+    ``,
+    `<a href="https://pump.fun/coin/${m.mint}">pump.fun</a> · <a href="${m.pairUrl || 'https://dexscreener.com/solana/' + m.mint}">chart</a>${siteUrl ? ` · <a href="${siteUrl}">web</a>` : ''}`,
+    `Paper trade dulu. Ambil untung +50%, cut loss -30%.`,
+  ].filter((x) => x !== null).join('\n');
 }
