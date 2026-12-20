@@ -75,7 +75,7 @@
   .empty { grid-column:1/-1; text-align:center; color:var(--dim); padding:50px 16px; background:var(--card); border:1px dashed var(--line); border-radius:var(--radius); }
 
   .backdrop { position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:10; display:none; }
-  .sheet { position:fixed; z-index:11; left:50%; bottom:0; transform:translate(-50%, 110%); width:min(560px, 100%); max-height:94vh; overflow:auto; background:var(--card); border:1px solid var(--line); border-radius:20px 20px 0 0; padding:16px 16px calc(20px + env(safe-area-inset-bottom)); transition:transform .22s ease, visibility 0s .22s; visibility:hidden; }
+  .sheet { position:fixed; z-index:11; left:50%; top:0; bottom:0; transform:translate(-50%, 110%); width:min(560px, 100%); overflow:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; background:var(--card); border:1px solid var(--line); border-radius:0; padding:0 16px calc(20px + env(safe-area-inset-bottom)); transition:transform .22s ease, visibility 0s .22s; visibility:hidden; }
   .sheet.on { transform:translate(-50%, 0); visibility:visible; transition:transform .22s ease; }
   .grab { width:40px; height:4px; border-radius:4px; background:var(--line); margin:0 auto 12px; }
   .links { display:flex; gap:8px; margin:12px 0; }
@@ -122,7 +122,7 @@
   .tfs button { background:transparent; border:0; color:var(--dim); padding:5px 12px; border-radius:8px; font-weight:700; cursor:pointer; }
   .tfs button.on { background:var(--card2); color:var(--text); }
 
-  .sbar { position:sticky; top:-16px; z-index:3; margin:-16px -16px 10px; padding:12px 16px; display:flex; align-items:center; gap:10px; background:rgba(22,24,28,.97); backdrop-filter:blur(8px); border-bottom:1px solid var(--line); border-radius:20px 20px 0 0; }
+  .sbar { position:sticky; top:0; z-index:3; margin:0 -16px 10px; padding:calc(10px + env(safe-area-inset-top)) 16px 10px; display:flex; align-items:center; gap:10px; background:rgba(22,24,28,.97); backdrop-filter:blur(8px); border-bottom:1px solid var(--line); }
   .sback { background:none; border:0; color:var(--text); font-size:30px; line-height:1; padding:0 6px 4px 0; cursor:pointer; }
   .simg .img { width:34px; height:34px; flex:0 0 34px; border-radius:8px; font-size:12px; }
   .ssym { color:var(--dim); font-weight:600; font-size:15px; max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -433,6 +433,8 @@ function openSheet(mint) {
   sheetMint = mint;
   $('sheet').innerHTML = sheetHtml(c);
   $('backdrop').style.display = 'block';
+  document.body.style.overflow = 'hidden';
+  $('sheet').scrollTop = 0;
   requestAnimationFrame(() => $('sheet').classList.add('on'));
   $('amt').oninput = (e) => (lastAmount = Number(e.target.value) || lastAmount);
   $('sheet').querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => { $('amt').value = b.dataset.q; lastAmount = Number(b.dataset.q); }));
@@ -467,6 +469,7 @@ function closeSheet() {
   sheetMint = null;
   $('sheet').classList.remove('on');
   $('backdrop').style.display = 'none';
+  document.body.style.overflow = '';
 }
 $('backdrop').onclick = closeSheet;
 
