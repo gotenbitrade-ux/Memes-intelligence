@@ -120,12 +120,18 @@ export function openDb(path) {
     },
     // view: signals (default) | live (sedang bersinyal) | all (semua yang dipantau)
     listCoins({ view = 'signals', limit = 100 } = {}) {
+      // Koin yang sedang ditandai bot atau likuiditas tipis tidak ditampilkan sama sekali
+      const clean = "(',' || COALESCE(flags, '') || ',') NOT LIKE '%,bot,%' AND (',' || COALESCE(flags, '') || ',') NOT LIKE '%,lowliq,%'";
       const q = {
-        signals: 'SELECT * FROM coins WHERE signal_at IS NOT NULL ORDER BY signal_at DESC LIMIT ?',
-        live: "SELECT * FROM coins WHERE status IN ('strong','candidate') ORDER BY volume_5m_usd DESC LIMIT ?",
-        all: "SELECT * FROM coins WHERE status != 'expired' ORDER BY volume_5m_usd DESC LIMIT ?",
-      }[view] || 'SELECT * FROM coins WHERE signal_at IS NOT NULL ORDER BY signal_at DESC LIMIT ?';
-      return db.prepare(q).all(limit);
+        signals: `SELECT * FROM coins WHERE signal_at IS NOT NULL AND ${clean} ORDER BY signal_at DESC LIMIT ?`,
+        live: `SELECT * FROM coins WHERE status IN ('strong','candidate') AND ${clean} ORDER BY volume_5m_usd DESC LIMIT ?`,
+        all: `SELECT * FROM coins WHERE status != 'expired' AND ${clean} ORDER BY volume_5m_usd DESC LIMIT ?`,
+        any: "SELECT * FROM coins ORDER BY updated_at DESC LIMIT ?",
+      };
+      return db.prepare(q[view] || q.signals).all(limit);
+    },
+    hiddenCount() {
+      return db.prepare(`SELECT COUNT(*) n FROM coins WHERE status != 'expired' AND ((',' || COALESCE(flags, '') || ',') LIKE '%,bot,%' OR (',' || COALESCE(flags, '') || ',') LIKE '%,lowliq,%')`).get().n;
     },
     summary() {
       const since = Date.now() - 24 * 60 * 60 * 1000;
@@ -134,6 +140,7 @@ export function openDb(path) {
         strong24h: one("SELECT COUNT(*) n FROM coins WHERE signal_level = 'strong' AND signal_at >= ?", since),
         candidate24h: one("SELECT COUNT(*) n FROM coins WHERE signal_level = 'candidate' AND signal_at >= ?", since),
         liveNow: one("SELECT COUNT(*) n FROM coins WHERE status IN ('strong','candidate')"),
+        hidden: this.hiddenCount(),
         graduated24h: one('SELECT COUNT(*) n FROM coins WHERE created_at >= ?', since),
         engine: db.prepare('SELECT * FROM stats ORDER BY ts DESC LIMIT 1').get() || null,
       };

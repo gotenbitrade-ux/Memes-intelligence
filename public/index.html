@@ -146,8 +146,8 @@ try { pin = localStorage.getItem('paperPin') || ''; } catch {}
 
 const $ = (id) => document.getElementById(id);
 const label = { strong:'KUAT', candidate:'KANDIDAT', watching:'DIPANTAU', expired:'SELESAI' };
-const flagText = { bot:'🤖 kemungkinan bot', sell:'📉 jual menang', dump:'⚠️ harga turun', lowliq:'💧 likuiditas tipis' };
-const RULES = 'Sinyal dinilai tiap menit dari 5 menit terakhir: beli ≥ 55%, rata-rata ≥ $25/trx, likuiditas ≥ $10K, harga naik. Kandidat ≥ 30 beli & vol ≥ $3K · Kuat ≥ 80 beli & vol ≥ $10K.';
+const flagText = { sell:'📉 jual menang', dump:'⚠️ harga turun' };
+const RULES = 'Koin bertanda bot (transaksi receh) atau likuiditas < $10K disembunyikan. Sinyal dinilai tiap menit dari 5 menit terakhir: beli ≥ 55%, rata-rata ≥ $25/trx, likuiditas ≥ $10K, harga naik. Kandidat ≥ 30 beli & vol ≥ $3K · Kuat ≥ 80 beli & vol ≥ $10K.';
 
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 const usd = (n) => { n = Number(n) || 0; const a = Math.abs(n); return a >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : a >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : n.toFixed(0); };
@@ -207,7 +207,7 @@ async function act(btn, fn) {
 function coinCard(c) {
   const t = (c.buys_5m || 0) + (c.sells_5m || 0);
   const buyPct = t ? Math.round((c.buys_5m / t) * 100) : 0;
-  const flags = (c.flags || '').split(',').filter(Boolean).map((f) => `<span class="flag">${flagText[f] || esc(f)}</span>`);
+  const flags = (c.flags || '').split(',').filter((f) => flagText[f]).map((f) => `<span class="flag">${flagText[f] || esc(f)}</span>`);
   if (c.signal_level && c.status !== c.signal_level) flags.unshift(`<span class="flag info">pernah ${label[c.signal_level]} ${hhmm(c.signal_at)}</span>`);
   return `<div class="card ${c.status === 'strong' ? 'strong' : ''}" data-mint="${esc(c.mint)}">
     <div class="head">
@@ -350,6 +350,7 @@ function header(sum) {
     ['⚡ Bersinyal', sum.liveNow ?? 0],
     ['👀 Dipantau', e ? e.active : '-'],
     ['🎓 Lulus 24j', sum.graduated24h ?? 0],
+    ['🙈 Disembunyikan', sum.hidden ?? 0],
   ].map(([k, v]) => `<div class="chip"><b>${v}</b><span>${k}</span></div>`).join('');
 }
 
@@ -357,7 +358,7 @@ async function load() {
   if (busy) return;
   try {
     if (view === 'paper') {
-      if (!coins.length) coins = await fetch('/api/coins?limit=500&view=all').then((r) => r.json());
+      if (!coins.length) coins = await fetch('/api/coins?limit=500&view=any').then((r) => r.json());
       return await loadPaper();
     }
     $('port').innerHTML = '';
