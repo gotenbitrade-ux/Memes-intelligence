@@ -31,6 +31,8 @@ export function parsePools(body) {
     const baseId = p?.relationships?.base_token?.data?.id || '';
     const mint = baseId.startsWith('solana_') ? baseId.slice(7) : '';
     if (!mint || SKIP.has(mint)) continue;
+    // Siapa pun bisa bikin pool di PumpSwap. Koin asli pump.fun alamatnya berakhiran "pump".
+    if (!mint.endsWith('pump')) continue;
     const created = Date.parse(p?.attributes?.pool_created_at || '');
     out.push({
       mint,
@@ -42,7 +44,7 @@ export function parsePools(body) {
   return out;
 }
 
-export async function discoverTrending({ fetchImpl = fetch, pages = 2, gapMs = 2500 } = {}) {
+export async function discoverTrending({ fetchImpl = fetch, pages = 2, gapMs = 4000 } = {}) {
   const found = new Map();
   let requests = 0;
   let errors = 0;

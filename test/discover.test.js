@@ -10,7 +10,7 @@ const pool = (mint, dex = 'pumpswap', created = '2026-12-18T10:00:00Z') => ({
 });
 
 test('GeckoTerminal: ambil mint PumpSwap saja, buang DEX lain & SOL', () => {
-  const out = parsePools({ data: [pool('AAApump'), pool('BBB', 'raydium'), pool('So11111111111111111111111111111111111111112')] });
+  const out = parsePools({ data: [pool('AAApump'), pool('BBB', 'raydium'), pool('CCCnotpumpfun'), pool('So11111111111111111111111111111111111111112')] });
   assert.deepEqual(out.map((c) => c.mint), ['AAApump']);
   assert.equal(out[0].name, 'AAApump');
   assert.equal(out[0].graduatedAt, Date.parse('2026-12-18T10:00:00Z'));
@@ -21,7 +21,7 @@ test('GeckoTerminal: gabung tanpa dobel, tahan error', async () => {
   const fetchImpl = async () => {
     n++;
     if (n === 2) return { ok: false, status: 429 };
-    return { ok: true, json: async () => ({ data: [pool('X'), pool('Y')] }) };
+    return { ok: true, json: async () => ({ data: [pool('Xpump'), pool('Ypump')] }) };
   };
   const r = await discoverTrending({ fetchImpl, pages: 1, gapMs: 0 });
   assert.equal(r.coins.length, 2);
