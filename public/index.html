@@ -409,7 +409,7 @@ function auditHtml(c) {
   try { h = c.holders_json ? JSON.parse(c.holders_json) : null; } catch {}
   if (!h) return '<div class="audit"><h4>Audit holder</h4><p class="note">Belum dicek. Holder dicek otomatis saat koin hampir bersinyal.</p></div>';
   if (h.unchecked) return '<div class="audit"><h4>Audit holder</h4><p class="note">⚠️ Gagal dicek: server RPC Solana gratis sedang menolak. Cek manual di pump.fun (Audit / Bubblemap) sebelum beli.</p></div>';
-  const lim = { top10: 30, max: 10, dev: 5 };
+  const lim = { top10: 30, max: 10, dev: 10 };
   const cell = (k, v, bad) => `<div class="${bad ? 'bad' : 'ok'}"><span>${k}</span><b>${v}</b></div>`;
   return `<div class="audit"><h4>Audit holder <small>dicek ${hhmm(h.at)}</small></h4>
     <div class="agrid">

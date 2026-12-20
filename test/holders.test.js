@@ -41,10 +41,10 @@ function fakeRpc({ holders, devAmount = 0, funders = {}, slots = {} }) {
 
 test('cek holder: pool tidak dihitung, bundle & cluster terdeteksi', async () => {
   const holders = Array.from({ length: 10 }, (_, i) => ({ owner: 'w' + i, amt: 20 }));
-  const { rpc, MINT, DEV } = fakeRpc({ holders, devAmount: 80, funders: { w0: 'X', w1: 'X', w2: 'X' }, slots: { w3: 5, w4: 5, w5: 5, w6: 5 } });
+  const { rpc, MINT, DEV } = fakeRpc({ holders, devAmount: 150, funders: { w0: 'X', w1: 'X', w2: 'X' }, slots: { w3: 5, w4: 5, w5: 5, w6: 5 } });
   const h = await checkHolders(MINT, 'POOL', { rpc, now: 1 });
   assert.equal(h.top10Pct, 20); // 10 x 2%, pool 50% tidak dihitung
-  assert.equal(h.devPct, 8);
+  assert.equal(h.devPct, 15);
   assert.equal(h.dev, DEV);
   assert.equal(h.clusterSize, 3);
   assert.equal(h.bundleSize, 4);

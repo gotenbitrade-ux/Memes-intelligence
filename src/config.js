@@ -33,7 +33,7 @@ export const config = {
     enabled: process.env.HOLDER_CHECK !== '0',
     maxTop10Pct: 30, // 10 wallet terbesar (tanpa pool) pegang > 30% supply = bahaya
     maxSingleHolderPct: 10, // satu wallet pegang > 10%
-    maxDevPct: 5, // dev masih pegang > 5%
+    maxDevPct: 10, // dev masih pegang > 10% = bahaya (≤ 5% masih wajar untuk distribusi/airdrop, kata pemilik)
     maxBundle: 3, // >= 3 holder teratas beli pertama kali di blok yang sama = bundle
     maxCluster: 3, // >= 3 holder teratas diisi SOL dari wallet yang sama = satu orang
     maxFreshWallets: 6, // >= 6 dari 10 holder teratas wallet baru (< 24 jam)

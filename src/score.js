@@ -32,7 +32,7 @@ export function scoreCoin(s, { level, trend1h, holders } = {}) {
   if (holders && !holders.unchecked) {
     add(holders.top10Pct < 15 ? 15 : holders.top10Pct < 22 ? 8 : 0, 'sebaran holder');
     add(holders.bundleSize <= 1 && holders.clusterSize <= 1 ? 10 : holders.bundleSize <= 2 && holders.clusterSize <= 2 ? 4 : 0, 'tanpa bundle/cluster');
-    add(holders.devPct === 0 ? 5 : holders.devPct != null && holders.devPct < 2 ? 3 : 0, 'dev sudah lepas');
+    add(holders.devPct === 0 ? 5 : holders.devPct != null && holders.devPct <= 5 ? 3 : 0, 'dev sudah lepas');
     add(holders.freshWallets <= 2 ? 5 : 0, 'holder bukan wallet baru');
   }
 
