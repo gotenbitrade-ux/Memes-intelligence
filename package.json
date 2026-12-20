@@ -1,0 +1,13 @@
+{
+  "name": "meme-intelligence",
+  "version": "0.1.0",
+  "description": "Detect before trend: deteksi koin pump.fun yang sedang diborong lewat PumpPortal",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --no-warnings src/start.js",
+    "detector": "node --no-warnings src/detector.js",
+    "web": "node --no-warnings src/web.js",
+    "test": "node --no-warnings --test test/*.test.js"
+  }
+}
