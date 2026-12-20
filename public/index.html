@@ -30,6 +30,14 @@
   .warn { color:var(--warn); }
   a { color:inherit; }
   .empty { color:var(--dim); padding:30px 0; text-align:center; }
+  tr.coin { cursor:pointer; }
+  tr.coin:hover td { background:#11151b; }
+  tr.detail td { text-align:left; background:var(--panel); white-space:normal; }
+  .ath { display:flex; gap:10px; flex-wrap:wrap; padding:6px 0; }
+  .ath div { border:1px solid var(--line); border-radius:8px; padding:8px 12px; min-width:130px; }
+  .ath b { display:block; font-size:16px; }
+  .ath span { color:var(--dim); font-size:11px; }
+  .up { color:var(--strong); } .down { color:var(--warn); }
 </style>
 </head>
 <body>
@@ -61,6 +69,7 @@
 <script>
 let status = '';
 let pageVersion = null;
+const open = new Set(); // koin yang detailnya sedang dibuka
 const $ = (id) => document.getElementById(id);
 
 document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
@@ -102,7 +111,7 @@ async function load() {
       if (c.dev_buy_sol >= 5) notes.push(`dev beli ${c.dev_buy_sol} SOL`);
       if (c.price_change_5m != null && c.price_change_5m <= -40) notes.push('<span class="warn">harga anjlok</span>');
       const link = c.pair_url || `https://dexscreener.com/solana/${c.mint}`;
-      return `<tr>
+      return `<tr class="coin" data-mint="${esc(c.mint)}">
         <td><a href="${esc(link)}" target="_blank" rel="noopener">${esc(c.symbol) || '?'}</a> <span class="tag">${esc(c.name).slice(0, 24)}</span> <a class="tag" href="https://pump.fun/coin/${esc(c.mint)}" target="_blank" rel="noopener">pump</a></td>
         <td><span class="pill ${esc(c.status)}">${label[c.status] || esc(c.status)}</span></td>
         <td>${age(c.created_at)}</td>
@@ -114,12 +123,41 @@ async function load() {
         <td>${usd(c.market_cap_usd)}</td>
         <td>${pct(c.price_change_5m)}</td>
         <td>${notes.join(' · ')}</td>
-      </tr>`;
+      </tr>${open.has(c.mint) ? detail(c, usd) : ''}`;
     }).join('') : '<tr><td colspan="11" class="empty">Belum ada koin yang lolos. Tunggu mesin jalan beberapa menit.</td></tr>';
   } catch (err) {
     $('updated').textContent = 'gagal tampilkan data: ' + (err && err.message || err);
   }
 }
+function detail(c, usd) {
+  const peak = c.peak_market_cap_usd || 0, now = c.market_cap_usd || 0, first = c.first_market_cap_usd;
+  const fromPeak = peak ? ((now - peak) / peak) * 100 : null;
+  const sinceDetect = first ? ((peak - first) / first) * 100 : null;
+  const peakTime = c.peak_market_cap_at ? new Date(c.peak_market_cap_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-';
+  const cls = (n) => n == null ? '' : n >= 0 ? 'up' : 'down';
+  const p = (n) => n == null ? '-' : (n > 0 ? '+' : '') + n.toFixed(0) + '%';
+  return `<tr class="detail"><td colspan="11">
+    <div class="ath">
+      <div><b>$${usd(peak)}</b><span>ATH market cap (sejak terdeteksi) · jam ${peakTime}</span></div>
+      <div><b>$${usd(now)}</b><span>Market cap sekarang</span></div>
+      <div><b class="${cls(fromPeak)}">${p(fromPeak)}</b><span>Jarak dari ATH</span></div>
+      <div><b>${first != null ? '$' + usd(first) : '-'}</b><span>Market cap saat dinilai (menit ke-5)</span></div>
+      <div><b class="${cls(sinceDetect)}">${p(sinceDetect)}</b><span>Naik dari menit ke-5 sampai ATH</span></div>
+    </div>
+    <span class="tag">ATH dihitung dari cek DexScreener tiap menit selama koin dipantau (maks. 1 jam), jadi puncak sesaat di antara cek bisa terlewat.
+    Mint: ${esc(c.mint)}</span>
+  </td></tr>`;
+}
+
+$('rows').addEventListener('click', (e) => {
+  if (e.target.closest('a')) return; // klik link tetap buka DexScreener/pump.fun
+  const tr = e.target.closest('tr.coin');
+  if (!tr) return;
+  const m = tr.dataset.mint;
+  open.has(m) ? open.delete(m) : open.add(m);
+  load();
+});
+
 load();
 setInterval(load, 10000);
 </script>

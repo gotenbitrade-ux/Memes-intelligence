@@ -30,6 +30,9 @@ const COLUMNS = [
   'pair_url TEXT',
   'first_buys_5m INTEGER',
   'first_volume_5m_usd REAL',
+  'first_market_cap_usd REAL',
+  'peak_market_cap_usd REAL',
+  'peak_market_cap_at INTEGER',
   'updated_at INTEGER',
 ];
 
@@ -53,15 +56,22 @@ export function openDb(path) {
     );
   `);
 
+  // Tambah kolom baru ke tabel lama tanpa menghapus data
+  const have = new Set(db.prepare("SELECT name FROM pragma_table_info('coins')").all().map((r) => r.name));
+  for (const def of COLUMNS) {
+    const [name] = def.split(' ');
+    if (!have.has(name)) db.exec(`ALTER TABLE coins ADD COLUMN ${def}`);
+  }
+
   const upsert = db.prepare(`
     INSERT INTO coins (mint, name, symbol, creator, created_at, source, graduated, dev_buy_sol, status, decided_at,
       buys_5m, sells_5m, buys_1h, sells_1h, buy_ratio_5m, peak_buys_5m, volume_5m_usd, volume_1h_usd,
       price_change_5m, price_change_1h, market_cap_usd, liquidity_usd, dex_id, pair_url,
-      first_buys_5m, first_volume_5m_usd, updated_at)
+      first_buys_5m, first_volume_5m_usd, first_market_cap_usd, peak_market_cap_usd, peak_market_cap_at, updated_at)
     VALUES (:mint, :name, :symbol, :creator, :createdAt, :source, :graduated, :devBuySol, :status, :decidedAt,
       :buys5m, :sells5m, :buys1h, :sells1h, :buyRatio5m, :peakBuys5m, :volume5mUsd, :volume1hUsd,
       :priceChange5m, :priceChange1h, :marketCapUsd, :liquidityUsd, :dexId, :pairUrl,
-      :firstBuys, :firstVolume, :updatedAt)
+      :firstBuys, :firstVolume, :firstMcap, :peakMcap, :peakMcapAt, :updatedAt)
     ON CONFLICT(mint) DO UPDATE SET
       name = excluded.name, symbol = excluded.symbol,
       status = excluded.status, graduated = excluded.graduated,
@@ -72,6 +82,8 @@ export function openDb(path) {
       price_change_5m = excluded.price_change_5m, price_change_1h = excluded.price_change_1h,
       market_cap_usd = excluded.market_cap_usd, liquidity_usd = excluded.liquidity_usd,
       dex_id = excluded.dex_id, pair_url = excluded.pair_url,
+      peak_market_cap_usd = MAX(COALESCE(peak_market_cap_usd, 0), excluded.peak_market_cap_usd),
+      peak_market_cap_at = CASE WHEN excluded.peak_market_cap_usd > COALESCE(peak_market_cap_usd, 0) THEN excluded.peak_market_cap_at ELSE peak_market_cap_at END,
       updated_at = excluded.updated_at
   `);
 
@@ -110,6 +122,9 @@ export function openDb(path) {
         // Angka saat dinilai di menit ke-5, disimpan sekali untuk bahan setel patokan
         firstBuys: m.first?.buys5m ?? null,
         firstVolume: m.first?.volume5mUsd ?? null,
+        firstMcap: m.first?.marketCapUsd ?? null,
+        peakMcap: m.peakMarketCapUsd || 0,
+        peakMcapAt: m.peakMarketCapAt ?? null,
         updatedAt: Date.now(),
       });
     },

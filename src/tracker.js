@@ -20,6 +20,8 @@ export function createTracker(cfg) {
       source: info.source || 'new', // new | migration
       snap: null, // foto terakhir dari DexScreener
       peakBuys5m: 0,
+      peakMcap: 0, // market cap tertinggi selama dipantau (ATH sejak terdeteksi)
+      peakMcapAt: null,
       snapshots: 0,
       status: 'watching', // watching | candidate | strong | dropped | expired
       decidedAt: null,
@@ -55,7 +57,7 @@ export function createTracker(cfg) {
     return n;
   }
 
-  function onSnapshot(mint, snap) {
+  function onSnapshot(mint, snap, now = Date.now()) {
     const c = coins.get(mint);
     if (!c || !snap) return null;
     c.snap = snap;
@@ -63,6 +65,10 @@ export function createTracker(cfg) {
     if (snap.name && !c.name) c.name = snap.name;
     if (snap.symbol && !c.symbol) c.symbol = snap.symbol;
     c.peakBuys5m = Math.max(c.peakBuys5m, snap.buys5m || 0);
+    if ((snap.marketCapUsd || 0) > c.peakMcap) {
+      c.peakMcap = snap.marketCapUsd;
+      c.peakMcapAt = now;
+    }
     return c;
   }
 
@@ -90,6 +96,8 @@ export function createTracker(cfg) {
       priceChange1h: s.priceChange1h ?? null,
       marketCapUsd: round(s.marketCapUsd || 0),
       liquidityUsd: round(s.liquidityUsd || 0),
+      peakMarketCapUsd: round(c.peakMcap),
+      peakMarketCapAt: c.peakMcapAt,
       dexId: s.dexId || '',
       pairUrl: s.pairUrl || '',
       status: c.status,
@@ -119,7 +127,7 @@ export function createTracker(cfg) {
         c.status = classify(c);
         c.decidedAt = now;
         const m = metrics(c);
-        c.first = { buys5m: Math.max(m.buys5m, m.peakBuys5m), volume5mUsd: m.volume5mUsd };
+        c.first = { buys5m: Math.max(m.buys5m, m.peakBuys5m), volume5mUsd: m.volume5mUsd, marketCapUsd: m.marketCapUsd };
         changed.push(metrics(c));
         if (c.status === 'dropped') coins.delete(c.mint);
       } else if ((c.status === 'candidate' || c.status === 'strong') && age >= cfg.keepWatchingMs) {

@@ -92,3 +92,13 @@ test('toSnapshot tahan data kosong', () => {
   assert.equal(s.buys5m, 0);
   assert.equal(s.priceChange5m, null);
 });
+
+test('ATH market cap selama dipantau', () => {
+  const t = withSnap({ buys5m: 150, sells5m: 20, volume5mUsd: 9000, marketCapUsd: 20000 });
+  t.onSnapshot('M', { buys5m: 150, sells5m: 20, volume5mUsd: 9000, marketCapUsd: 55000 }, 1000);
+  t.onSnapshot('M', { buys5m: 150, sells5m: 20, volume5mUsd: 9000, marketCapUsd: 30000 }, 2000);
+  const m = t.metrics(t.coins.get('M'));
+  assert.equal(m.peakMarketCapUsd, 55000);
+  assert.equal(m.peakMarketCapAt, 1000);
+  assert.equal(m.marketCapUsd, 30000);
+});
