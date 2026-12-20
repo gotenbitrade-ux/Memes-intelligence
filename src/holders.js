@@ -9,7 +9,13 @@
 // - Cluster (versi gratis bubble map): berapa holder teratas yang diisi SOL dari wallet sumber yang sama.
 // - Wallet baru: berapa holder teratas yang wallet-nya baru dibuat < 24 jam.
 
-const DEFAULT_RPC = process.env.SOLANA_RPC || 'https://api.mainnet-beta.solana.com';
+// RPC gratis: kalau satu sibuk/menolak, pindah ke yang lain. SOLANA_RPC (mis. Helius gratis) dipakai duluan.
+const DEFAULT_RPCS = [
+  process.env.HOLDER_RPC,
+  process.env.SOLANA_RPC,
+  'https://solana-rpc.publicnode.com',
+  'https://api.mainnet-beta.solana.com',
+].filter(Boolean);
 const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
 export function b58encode(bytes) {
@@ -35,27 +41,41 @@ export function parsePool(base64) {
   return { baseMint: key(43), poolBaseTokenAccount: key(139), coinCreator: key(211) };
 }
 
-export function makeRpc(url = DEFAULT_RPC, { gapMs = 150, fetchImpl = fetch } = {}) {
+export function makeRpc(urls = DEFAULT_RPCS, { gapMs = 200, fetchImpl = fetch } = {}) {
+  urls = [...new Set(Array.isArray(urls) ? urls : [urls])];
   let last = 0;
+  let cur = 0; // RPC yang terakhir berhasil dipakai duluan
   return async function rpc(method, params) {
     const wait = last + gapMs - Date.now();
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
     last = Date.now();
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const res = await fetchImpl(url, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-      });
-      if (res.status === 429) {
-        await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
-        continue;
+    let lastErr = '';
+    for (let k = 0; k < urls.length * 2; k++) {
+      const i = (cur + k) % urls.length;
+      try {
+        const res = await fetchImpl(urls[i], {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+        });
+        if (res.status === 429 || res.status >= 500 || res.status === 403) {
+          lastErr = `HTTP ${res.status} ${new URL(urls[i]).host}`;
+          if (k >= urls.length - 1) await new Promise((r) => setTimeout(r, 1500));
+          continue;
+        }
+        const j = await res.json();
+        if (j.error) {
+          // metode diblokir di RPC ini (mis. -32601/-32005): coba RPC lain
+          lastErr = `${new URL(urls[i]).host}: ${j.error.message || 'error'}`;
+          continue;
+        }
+        cur = i;
+        return j.result;
+      } catch (e) {
+        lastErr = String(e?.message || e);
       }
-      const j = await res.json();
-      if (j.error) throw new Error(`${method}: ${j.error.message || 'error'}`);
-      return j.result;
     }
-    throw new Error(`${method}: RPC sibuk (429)`);
+    throw new Error(`${method}: semua RPC gagal (${lastErr})`);
   };
 }
 
