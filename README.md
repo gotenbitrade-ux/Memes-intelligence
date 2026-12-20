@@ -44,7 +44,8 @@ Semua angka patokan ada di `src/config.js`.
 
 Tab **Paper trade**: uji sinyal pakai uang virtual (modal awal $1.000, bisa diubah lewat `PAPER_START_USD`).
 - Klik baris koin → isi jumlah → **Beli (virtual)**. Harga diambil langsung dari DexScreener saat diklik.
-- Di tab Paper trade, jual **25% / 50% / Semua** kapan saja.
+- Di tab Paper trade, jual **25% / 50% / Semua** kapan saja, atau **Beli lagi**.
+- Beli koin yang sama berkali-kali digabung jadi satu posisi dengan harga beli rata-rata (seperti pump.fun).
 - Biaya + slippage 1,5% dipotong tiap beli dan tiap jual.
 - Koin yang masih dipegang tetap dicek harganya walau masa pantau 24 jam sudah habis.
 - Tidak ada bot: semua keputusan beli/jual manual.

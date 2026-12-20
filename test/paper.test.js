@@ -58,3 +58,33 @@ test('reset mengembalikan saldo awal', () => {
   assert.equal(p.summary().cashUsd, 1000);
   assert.equal(p.list().length, 0);
 });
+
+test('beli lagi koin yang sama = satu posisi dengan harga rata-rata', () => {
+  const p = mk();
+  p.setPrice('M', 1, 100, 0);
+  p.buy(coin, 100, 0);
+  p.setPrice('M', 2, 200, 1000);
+  const pos = p.buy(coin, 100, 1000);
+  const open = p.list().filter((x) => x.status === 'open');
+  assert.equal(open.length, 1);
+  assert.equal(pos.buy_count, 2);
+  assert.equal(pos.size_usd, 200);
+  const tokens = 100 / 1.015 + 100 / 2.03;
+  assert.ok(Math.abs(pos.tokens_left - tokens) < 1e-9);
+  assert.ok(Math.abs(pos.entry_price - 200 / tokens) < 1e-12);
+  assert.equal(pos.entry_mcap, 150);
+  assert.equal(p.summary().cashUsd, 800);
+});
+
+test('posisi dobel lama otomatis digabung', () => {
+  const db = new DatabaseSync(':memory:');
+  const p = createPaper(db, { startBalanceUsd: 1000, costPct: 0 });
+  p.setPrice('M', 1, 1, 0);
+  p.buy(coin, 100, 0);
+  db.exec("INSERT INTO paper_positions (mint, symbol, opened_at, entry_price, entry_mcap, size_usd, tokens, tokens_left, realized_usd, peak_price, status) VALUES ('M','MM',5,2,2,50,25,25,0,2,'open')");
+  assert.equal(p.mergeDuplicates(), 1);
+  const [pos] = p.list();
+  assert.equal(p.list().length, 1);
+  assert.equal(pos.size_usd, 150);
+  assert.equal(pos.tokens_left, 125);
+});

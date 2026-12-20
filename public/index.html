@@ -102,7 +102,7 @@
   .port span { color:var(--dim); font-size:12px; display:block; }
   .port .reset { margin-left:auto; }
   .sells { display:flex; gap:6px; }
-  .sells .btn { flex:1; }
+  .sells .btn { flex:1; padding:11px 4px; font-size:13px; white-space:nowrap; }
 
   .smart { display:flex; flex-wrap:wrap; gap:5px; }
   .sm { font-size:11px; padding:2px 8px; border-radius:999px; background:rgba(150,120,255,.15); color:#b9a6ff; font-weight:600; }
@@ -307,6 +307,7 @@ function blockCoin(mint) {
     closeSheet();
   });
 }
+const tokAmt = (n) => { n = Number(n) || 0; return n >= 1e9 ? (n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : n.toFixed(0); };
 function closeSheet() {
   sheetMint = null;
   $('sheet').classList.remove('on');
@@ -317,7 +318,7 @@ $('backdrop').onclick = closeSheet;
 /* ---------- Paper trade ---------- */
 function posCard(p) {
   const sells = p.status === 'open'
-    ? `<div class="sells"><button class="btn sell" data-sell="${p.id}" data-f="0.25">Jual 25%</button><button class="btn sell" data-sell="${p.id}" data-f="0.5">Jual 50%</button><button class="btn sell" data-sell="${p.id}" data-f="1">Jual semua</button></div>`
+    ? `<div class="sells"><button class="btn buy" data-more="${esc(p.mint)}">Beli lagi</button><button class="btn sell" data-sell="${p.id}" data-f="0.25">Jual 25%</button><button class="btn sell" data-sell="${p.id}" data-f="0.5">Jual 50%</button><button class="btn sell" data-sell="${p.id}" data-f="1">Jual semua</button></div>`
     : '';
   const stale = p.status === 'open' && p.price_at && Date.now() - p.price_at > 3 * 60000;
   return `<div class="card">
@@ -330,15 +331,17 @@ function posCard(p) {
     <div class="kv">
       <div><span>Modal</span><b>${money(p.size_usd)}</b></div>
       <div><span>Nilai</span><b>${money(p.value_usd)}</b></div>
-      <div><span>Harga beli</span><b>${tinyPrice(p.entry_price)}</b></div>
+      <div><span>${(p.buy_count || 1) > 1 ? 'Harga beli rata-rata' : 'Harga beli'}</span><b>${tinyPrice(p.entry_price)}</b></div>
       <div><span>Sekarang</span><b>${tinyPrice(p.last_price)}${stale ? ' ⏳' : ''}</b></div>
-      <div><span>MC beli</span><b>$${usd(p.entry_mcap)}</b></div>
+      <div><span>${(p.buy_count || 1) > 1 ? 'MC beli rata-rata' : 'MC beli'}</span><b>$${usd(p.entry_mcap)}</b></div>
       <div><span>MC sekarang</span><b>$${usd(p.last_mcap)}</b></div>
       <div><span>Naik maks</span><b class="${cls(p.peak_pct)}">${pct(p.peak_pct)}</b></div>
       <div><span>Sinyal</span><b>${label[p.signal_level] || '-'}</b></div>
+      <div><span>Token dipegang</span><b>${tokAmt(p.tokens_left)}</b></div>
+      <div><span>Sudah dijual</span><b>${money(p.realized_usd)}</b></div>
     </div>
     ${sells}
-    <div class="foot"><span>dibeli ${age(p.opened_at)} lalu${p.status === 'closed' ? ' · ditutup ' + hhmm(p.closed_at) : ''}</span><a href="${esc(p.pair_url || 'https://dexscreener.com/solana/' + p.mint)}" target="_blank" rel="noopener">📊 chart</a></div>
+    <div class="foot"><span>${(p.buy_count || 1) > 1 ? p.buy_count + '× beli · terakhir ' + age(p.last_buy_at || p.opened_at) + ' lalu' : 'dibeli ' + age(p.opened_at) + ' lalu'}${p.status === 'closed' ? ' · ditutup ' + hhmm(p.closed_at) : ''}</span><a href="${esc(p.pair_url || 'https://dexscreener.com/solana/' + p.mint)}" target="_blank" rel="noopener">📊 chart</a></div>
   </div>`;
 }
 
@@ -448,6 +451,12 @@ $('grid').addEventListener('click', (e) => {
     return;
   }
   if (e.target.closest('a')) return;
+  const moreBtn = e.target.closest('[data-more]');
+  if (moreBtn) {
+    if (coins.some((x) => x.mint === moreBtn.dataset.more)) openSheet(moreBtn.dataset.more);
+    else toast('Koin ini sudah tidak ada di daftar pantau, jadi tidak bisa beli lagi.');
+    return;
+  }
   const sellBtn = e.target.closest('[data-sell]');
   if (sellBtn) {
     return act(sellBtn, async () => {

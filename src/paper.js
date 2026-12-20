@@ -25,6 +25,10 @@ export function createPaper(db, { startBalanceUsd, costPct }) {
     );
     CREATE INDEX IF NOT EXISTS idx_paper_status ON paper_positions(status);
   `);
+  // Kolom tambahan: berapa kali beli di posisi yang sama
+  const cols = new Set(db.prepare("SELECT name FROM pragma_table_info('paper_positions')").all().map((r) => r.name));
+  if (!cols.has('buy_count')) db.exec('ALTER TABLE paper_positions ADD COLUMN buy_count INTEGER DEFAULT 1');
+  if (!cols.has('last_buy_at')) db.exec('ALTER TABLE paper_positions ADD COLUMN last_buy_at INTEGER');
   db.prepare('INSERT OR IGNORE INTO paper_account (id, cash, start) VALUES (1, ?, ?)').run(startBalanceUsd, startBalanceUsd);
 
   const q = {
@@ -39,6 +43,11 @@ export function createPaper(db, { startBalanceUsd, costPct }) {
       entry_price, entry_mcap, size_usd, tokens, tokens_left, realized_usd, peak_price, status)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'open')`),
     get: db.prepare('SELECT * FROM paper_positions WHERE id = ?'),
+    openByMint: db.prepare("SELECT * FROM paper_positions WHERE mint = ? AND status = 'open' ORDER BY opened_at"),
+    addTo: db.prepare(`UPDATE paper_positions SET size_usd = ?, tokens = ?, tokens_left = ?, realized_usd = ?,
+      entry_price = ?, entry_mcap = ?, peak_price = ?, buy_count = ?, last_buy_at = ? WHERE id = ?`),
+    del: db.prepare('DELETE FROM paper_positions WHERE id = ?'),
+    dupMints: db.prepare("SELECT mint FROM paper_positions WHERE status = 'open' GROUP BY mint HAVING COUNT(*) > 1"),
     update: db.prepare('UPDATE paper_positions SET tokens_left = ?, realized_usd = ?, status = ?, closed_at = ? WHERE id = ?'),
     all: db.prepare(`SELECT p.*, pr.price AS last_price, pr.mcap AS last_mcap, pr.at AS price_at
       FROM paper_positions p LEFT JOIN prices pr ON pr.mint = p.mint
@@ -46,6 +55,26 @@ export function createPaper(db, { startBalanceUsd, costPct }) {
     openMints: db.prepare("SELECT DISTINCT mint FROM paper_positions WHERE status = 'open'"),
     wipe: db.prepare('DELETE FROM paper_positions'),
   };
+
+  // Gabungkan beberapa posisi terbuka di koin yang sama jadi satu (seperti di pump.fun):
+  // modal dan token dijumlah, harga beli jadi rata-rata.
+  function mergeInto(base, extra) {
+    const size = base.size_usd + extra.size_usd;
+    const tokens = base.tokens + extra.tokens;
+    q.addTo.run(
+      size,
+      tokens,
+      base.tokens_left + extra.tokens_left,
+      base.realized_usd + extra.realized_usd,
+      size / tokens,
+      (base.entry_mcap * base.size_usd + extra.entry_mcap * extra.size_usd) / size,
+      Math.max(base.peak_price || 0, extra.peak_price || 0),
+      (base.buy_count || 1) + (extra.buy_count || 1),
+      Math.max(base.last_buy_at || base.opened_at, extra.last_buy_at || extra.opened_at),
+      base.id
+    );
+    return q.get.get(base.id);
+  }
 
   function tx(fn) {
     db.exec('BEGIN IMMEDIATE');
@@ -83,9 +112,18 @@ export function createPaper(db, { startBalanceUsd, costPct }) {
       if (usd > cash + 1e-9) throw new Error(`Saldo tidak cukup. Sisa saldo $${cash.toFixed(2)}.`);
       const entry = p.price * (1 + costPct / 100);
       const tokens = usd / entry;
+      q.setCash.run(cash - usd);
+      // Sudah pegang koin ini? Tambahkan ke posisi yang sama, jangan bikin baris baru.
+      const existing = q.openByMint.get(mint);
+      if (existing) {
+        const merged = mergeInto(existing, {
+          size_usd: usd, tokens, tokens_left: tokens, realized_usd: 0, entry_mcap: p.mcap,
+          peak_price: p.price, buy_count: 1, opened_at: now, last_buy_at: now,
+        });
+        return view(merged);
+      }
       const r = q.insert.run(mint, symbol || '', name || '', signalLevel || null, pairUrl || '', now,
         entry, p.mcap, usd, tokens, tokens, p.price);
-      q.setCash.run(cash - usd);
       return view(q.get.get(Number(r.lastInsertRowid)));
     });
   }
@@ -113,6 +151,24 @@ export function createPaper(db, { startBalanceUsd, costPct }) {
       return view({ ...q.get.get(pos.id), last_price: p.price, last_mcap: p.mcap, price_at: p.at });
     });
   }
+
+  // Satukan posisi dobel yang sudah terlanjur ada (data lama)
+  function mergeDuplicates() {
+    return tx(() => {
+      let n = 0;
+      for (const { mint } of q.dupMints.all()) {
+        const [base, ...rest] = q.openByMint.all(mint);
+        let cur = base;
+        for (const r of rest) {
+          cur = mergeInto(cur, r);
+          q.del.run(r.id);
+          n++;
+        }
+      }
+      return n;
+    });
+  }
+  mergeDuplicates();
 
   function reset() {
     tx(() => {
@@ -165,5 +221,5 @@ export function createPaper(db, { startBalanceUsd, costPct }) {
     return q.openMints.all().map((r) => r.mint);
   }
 
-  return { setPrice, buy, sell, reset, list, summary, openMints };
+  return { setPrice, buy, sell, mergeDuplicates, reset, list, summary, openMints };
 }
