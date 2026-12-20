@@ -15,6 +15,7 @@ import { createTelegram } from './telegram.js';
 import { createSmartCoins } from './smartcoins.js';
 import { createHaikuStore } from './haiku-store.js';
 import { createJudge } from './haiku.js';
+import { createHaikuPaper } from './haiku-paper.js';
 
 const store = openDb(config.dbPath);
 const tracker = createTracker(config);
@@ -22,11 +23,22 @@ const paper = createPaper(store.db, config.paper);
 const smart = createSmart(store.db);
 const smartCoins = createSmartCoins(store.db);
 const haiku = createHaikuStore(store.db, config.haiku);
-const judge = createJudge({ store: haiku, cfg: config.haiku, log: (...a) => console.log(new Date().toISOString(), ...a) });
+const haikuPaper = createHaikuPaper(store.db, config.haiku.paper, config.paper.costPct);
+const judge = createJudge({
+  store: haiku, cfg: config.haiku, log: (...a) => console.log(new Date().toISOString(), ...a),
+  // Setelah Haiku menilai: masuk paper trade milik Haiku (KUAT/SEDANG), lalu KUAT dikirim ke Telegram
+  onDecision: async (m, d) => {
+    const opened = haikuPaper.open({ ...m, ...d });
+    if (d.verdict === 'kuat') {
+      const paper = opened ? config.haiku.paper.sizeKuatUsd : 0;
+      await telegram.notifyHaiku(m, { ...d, paper }, SITE_URL);
+    }
+  },
+});
 if (judge.enabled) {
   // Evaluasi harian Haiku: sekali sehari mulai 09.00 WIB (setelah evaluasi detektor 08.47)
   setInterval(() => {
-    if (new Date(Date.now() + 7 * 3600e3).getUTCHours() >= 9) judge.dailyEval({ paperRows: paper.list() });
+    if (new Date(Date.now() + 7 * 3600e3).getUTCHours() >= 9) judge.dailyEval({ paperRows: paper.list(), haikuPaperRows: haikuPaper.list() });
   }, 10 * 60 * 1000);
 }
 const smartHolderQueue = new Map(); // mint -> pairAddress (koin dibeli smart money, perlu cek holder)
@@ -114,13 +126,15 @@ async function poll() {
     // Ambil daftar bot terbaru (bisa ditambah dari web kapan saja)
     for (const m of store.blockedMints()) if (!tracker.blocked.has(m)) tracker.block(m);
     // Koin yang dipantau + koin yang masih dipegang di paper trade (walau masa pantau habis)
-    const mints = [...new Set([...tracker.coins.keys(), ...paper.openMints()])];
+    const mints = [...new Set([...tracker.coins.keys(), ...paper.openMints(), ...haikuPaper.openMints()])];
     if (mints.length) {
       const { snapshots, requests, errors } = await fetchSnapshots(mints);
       counters.apiCalls += requests;
       for (const [mint, snap] of snapshots) {
         paper.setPrice(mint, snap.priceUsd, snap.marketCapUsd);
         haiku.track(mint, snap.marketCapUsd); // ikuti hasil koin yang sudah dinilai Haiku
+        const exit = haikuPaper.onPrice(mint, snap.priceUsd, snap.marketCapUsd); // aturan keluar paper trade Haiku
+        if (exit) log(`[HAIKU PAPER] keluar ${snap.symbol || mint.slice(0, 6)} · ${exit}`);
         const before = tracker.coins.get(mint)?.status;
         const c = tracker.onSnapshot(mint, snap);
         if (c?.honeypot) {

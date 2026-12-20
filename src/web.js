@@ -13,11 +13,13 @@ import { createSmartCoins, judgeSmartCoin } from './smartcoins.js';
 import { createHaikuStore } from './haiku-store.js';
 import { learningHtml } from './learning-page.js';
 import { setLessonStatus } from './haiku.js';
+import { createHaikuPaper } from './haiku-paper.js';
 
 const store = openDb(config.dbPath);
 const paper = createPaper(store.db, config.paper);
 const smart = createSmart(store.db);
 const haiku = createHaikuStore(store.db, config.haiku);
+const haikuPaper = createHaikuPaper(store.db, config.haiku.paper, config.paper.costPct);
 const html = readFileSync(new URL('../public/index.html', import.meta.url));
 // Versi halaman: berubah tiap deploy, supaya tab lama di HP otomatis muat ulang
 const VERSION = String(process.env.RAILWAY_DEPLOYMENT_ID || Date.now());
@@ -174,6 +176,7 @@ function learningView() {
     reports: haiku.reports(),
     journal: haiku.journal({ limit: 300 }),
     pin: !!PIN,
+    hp: { summary: haikuPaper.summary(), list: haikuPaper.list(), manual: paper.summary() },
   });
 }
 

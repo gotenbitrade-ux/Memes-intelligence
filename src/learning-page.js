@@ -85,7 +85,30 @@ function journalCard(j, cfg) {
   </article>`;
 }
 
-export function learningHtml({ cfg, usage, metrics, lessons, reports, journal, overBudget, pin = false }) {
+function haikuPaperSection(hp, cfg) {
+  if (!hp) return '';
+  const s = hp.summary;
+  const m = hp.manual || {};
+  const money = (n) => (n >= 0 ? '+' : '−') + '$' + Math.abs(n || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+  const pc = (n) => (n >= 0 ? '+' : '') + Math.round(n || 0) + '%';
+  const row = (p) => `<div class="hp ${p.status}"><div class="jh"><div class="im">${p.image_url ? `<img src="${esc(p.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : esc((p.symbol || '?').slice(0, 2))}</div>
+      <div class="who"><b>${esc(p.symbol)}</b><small>${when(p.opened_at)} · ${esc((p.verdict || '').toUpperCase())} · modal $${p.size_usd}</small></div>
+      <b class="${p.pnl_usd >= 0 ? 'g' : 'r'}">${pc(p.pnl_pct)}</b></div>
+    <p class="why">💬 ${esc(p.reason) || '<i>tanpa alasan</i>'}</p>
+    <small class="d">${p.status === 'open' ? `terbuka · puncak ${pc(p.peak_pct)}` : `${esc(p.exit_reason)} · ${when(p.closed_at)} · puncak ${pc(p.peak_pct)}`}</small></div>`;
+  const pc2 = cfg.paper;
+  return `<section>
+  <h2>🤖 Paper trade Haiku <small>dompet virtual sendiri, terpisah dari punyamu</small></h2>
+  <div class="tiles">
+    ${tile('Haiku', money(s.pnlUsd), `ekuitas $${Math.round(s.equityUsd).toLocaleString('id-ID')} · ${s.open} terbuka · ${s.closed} selesai · menang ${pct(s.winRate)}`, s.pnlUsd >= 0 ? 'g' : 'r')}
+    ${tile('Kamu (manual)', money(m.totalPnlUsd), `ekuitas $${Math.round(m.equityUsd || 0).toLocaleString('id-ID')} · ${m.open || 0} terbuka · ${m.closed || 0} selesai · menang ${pct(m.winRate)}`, (m.totalPnlUsd || 0) >= 0 ? 'g' : 'r')}
+  </div>
+  <p class="note">Haiku masuk otomatis saat memberi label KUAT ($${pc2.sizeKuatUsd}) atau SEDANG ($${pc2.sizeSedangUsd}). Keluar dengan aturan tetap: untung ≥ +${pc2.takeProfitPct}%, rugi ≤ ${pc2.stopLossPct}%, atau ${pc2.maxHoldMs / 3600e3} jam. Biaya + slippage sama denganmu, jadi hasilnya bisa dibandingkan adil. Keputusan beli tetap di tanganmu.</p>
+  ${hp.list.length ? `<div class="jl">${hp.list.slice(0, 60).map(row).join('')}</div>` : '<div class="empty">Belum ada posisi. Haiku masuk saat memberi label KUAT atau SEDANG.</div>'}
+</section>`;
+}
+
+export function learningHtml({ cfg, usage, metrics, lessons, reports, journal, overBudget, pin = false, hp = null }) {
   const t = usage.today;
   const status = !cfg.enabled
     ? `<span class="pill d">⏸️ Belum aktif</span><p class="note">Haiku menyala setelah <b>ANTHROPIC_API_KEY</b> diisi di Variables server (Railway). Jangan tempel key di chat atau di kode.</p>`
@@ -145,6 +168,7 @@ export function learningHtml({ cfg, usage, metrics, lessons, reports, journal, o
   .setup { font-size:12px; color:var(--dim); } .why { margin:0; font-size:13px; } .inv { margin:0; font-size:12px; color:var(--dim); }
   .flags { display:flex; flex-wrap:wrap; gap:5px; } .flags span { font-size:11px; padding:2px 8px; border-radius:999px; background:var(--red-d); color:var(--red); }
   .acts { display:flex; gap:6px; margin-top:6px; } .acts button { border:1px solid var(--line); background:var(--card2); color:var(--text); border-radius:8px; padding:4px 10px; font:inherit; font-size:12px; cursor:pointer; }
+  .hp { background:var(--card2); border:1px solid var(--line); border-radius:12px; padding:11px; display:flex; flex-direction:column; gap:6px; } .hp.closed { opacity:.85; }
   .lnks { font-size:11px; color:var(--dim2); } .lnks a { color:var(--dim); text-decoration:none; }
 </style></head><body>
 <div class="top"><a href="/" aria-label="kembali">‹</a><div><b>📚 Learning Center</b><small>Pusat belajar & jurnal juri AI · Claude Haiku 5.5</small></div><a class="rl" href="/aturan" title="Aturan detektor">📖</a></div>
@@ -167,12 +191,15 @@ export function learningHtml({ cfg, usage, metrics, lessons, reports, journal, o
   ${rapor(metrics, cfg)}
 </section>
 
+${haikuPaperSection(hp, cfg)}
+
 <section>
   <h2>🧭 Cara Haiku belajar</h2>
   <ol class="steps">
     <li><b>Menilai.</b> Koin yang lolos syarat angka detektor dikirim ke Haiku. Ia memberi label KUAT / SEDANG / LEMAH / DITOLAK, plus jenis setup, alasan, tanda bahaya, dan kapan penilaiannya dianggap salah.</li>
+    <li><b>Bertindak.</b> Koin yang ia beri KUAT/SEDANG langsung ia beli di paper trade miliknya sendiri. Label KUAT juga dikirim ke Telegram-mu; keputusan beli sungguhan tetap di tanganmu.</li>
     <li><b>Mencatat.</b> Semua keputusan masuk jurnal di bawah, termasuk koin yang ia tolak. Harganya diikuti 48 jam untuk tahu ia benar atau salah.</li>
-    <li><b>Mengevaluasi.</b> Tiap hari Haiku membaca jurnal dan paper trade-mu, lalu menulis laporan dan mengusulkan pelajaran baru. Pelajaran hanya dibuat dari setup yang punya minimal ${cfg.minSamplesForLesson} koin, supaya tidak belajar dari kebetulan.</li>
+    <li><b>Mengevaluasi.</b> Tiap hari Haiku membaca jurnal, paper trade-mu, dan paper trade miliknya sendiri, lalu menulis laporan dan mengusulkan pelajaran baru. Pelajaran hanya dibuat dari setup yang punya minimal ${cfg.minSamplesForLesson} koin, supaya tidak belajar dari kebetulan.</li>
     <li><b>Memakai lagi.</b> Pelajaran yang kamu setujui (maksimal ${cfg.maxLessons}) dibaca Haiku sebelum menilai koin berikutnya. Pelajaran yang terbukti salah dibuang, tidak ditumpuk.</li>
   </ol>
   <p class="note">Otak Haiku tidak berubah. Yang berkembang adalah buku catatannya. Teks dari koin (nama, deskripsi) diperlakukan sebagai data yang dicurigai, bukan perintah, dan label KUAT tetap wajib lolos syarat angka detektor.</p>

@@ -129,3 +129,48 @@ test('juri: panggilan berurutan (tidak serentak), gagal maks 2x per koin, sinyal
   assert.equal(await j2.judge({ ...coin, mint: 'Old', signalAt: Date.now() - 3 * 3600e3 }), null);
   assert.equal(g.calls.length, 2);
 });
+
+import { createHaikuPaper } from '../src/haiku-paper.js';
+import { formatHaiku } from '../src/telegram.js';
+
+test('paper trade Haiku: masuk KUAT/SEDANG, keluar ambil untung / potong rugi / habis waktu', () => {
+  const db = new DatabaseSync(':memory:');
+  const pc = config.haiku.paper;
+  const hp = createHaikuPaper(db, pc, 1.5);
+  const now = Date.now();
+  const setP = (mint, price) => db.prepare('INSERT OR REPLACE INTO prices (mint, price, mcap, at) VALUES (?, ?, ?, ?)').run(mint, price, price * 1e6, now);
+  setP('A', 1); setP('B', 1); setP('C', 1); setP('D', 1);
+  assert.equal(hp.open({ mint: 'A', verdict: 'kuat', reason: 'bagus' }, now), 'A');
+  assert.equal(hp.open({ mint: 'A', verdict: 'kuat' }, now), null); // sekali per koin
+  assert.equal(hp.open({ mint: 'B', verdict: 'sedang' }, now), 'B');
+  assert.equal(hp.open({ mint: 'C', verdict: 'lemah' }, now), null);
+  hp.open({ mint: 'D', verdict: 'sedang' }, now);
+  assert.equal(hp.summary().cashUsd, 1000 - 100 - 50 - 50);
+  assert.equal(hp.onPrice('A', 1.2, 0, now), null);
+  assert.match(hp.onPrice('A', 1.6, 0, now), /ambil untung/);
+  assert.match(hp.onPrice('B', 0.6, 0, now), /potong rugi/);
+  assert.match(hp.onPrice('D', 1.0, 0, now + 25 * 3600e3), /habis waktu/);
+  const s = hp.summary();
+  assert.equal(s.open, 0);
+  assert.equal(s.closed, 3);
+  assert.equal(s.wins, 1);
+  assert.equal(hp.list().find((p) => p.mint === 'A').reason, 'bagus');
+});
+
+test('telegram Haiku KUAT: alasan & tanda bahaya tampil, teks koin di-escape', () => {
+  const t = formatHaiku({ mint: 'Xpump', symbol: '<b>X</b>', name: 'n', marketCapUsd: 120000, liquidityUsd: 30000, tier: 'kuat' },
+    { reason: 'holder sehat', setup: 'lulus + smart', redFlags: ['dev 4%'], invalidation: 'MC < 80K', paper: 100 }, 'https://memesdetection.shop');
+  assert.ok(t.includes('HAIKU: KUAT'));
+  assert.ok(t.includes('&lt;b&gt;X'));
+  assert.ok(t.includes('holder sehat') && t.includes('dev 4%') && t.includes('$100'));
+  assert.ok(t.includes('/belajar'));
+});
+
+test('juri memanggil onDecision setelah menilai', async () => {
+  const cfg = { ...config.haiku, enabled: true };
+  const h = createHaikuStore(new DatabaseSync(':memory:'), cfg);
+  const seen = [];
+  const j = createJudge({ store: h, cfg, apiKey: 'x', fetchImpl: fakeApi('{"label":"kuat","alasan":"ok"}'), log: () => {}, onDecision: (m, d) => seen.push([m.mint, d.verdict, d.reason]) });
+  await j.judge(coin);
+  assert.deepEqual(seen, [['Kpump', 'kuat', 'ok']]);
+});

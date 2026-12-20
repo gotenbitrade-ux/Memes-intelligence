@@ -86,7 +86,18 @@ export function createTelegram(db, { log = () => {}, fetchImpl = fetch } = {}) {
     return true;
   }
 
-  return { enabled, pollUpdates, notifySignal, chatCount: () => chats().length };
+  // Kirim penilaian KUAT dari juri AI Haiku, sekali per koin (terpisah dari sinyal KUAT detektor)
+  async function notifyHaiku(m, d, siteUrl = '') {
+    if (!enabled) return false;
+    const key = 'haiku:' + m.mint;
+    if (db.prepare('SELECT 1 FROM tg_sent WHERE mint = ?').get(key)) return false;
+    db.prepare('INSERT OR IGNORE INTO tg_sent (mint, at) VALUES (?, ?)').run(key, Date.now());
+    const sent = await sendAll(formatHaiku(m, d, siteUrl));
+    log(`telegram: Haiku KUAT ${m.symbol} terkirim ke ${sent} chat`);
+    return true;
+  }
+
+  return { enabled, pollUpdates, notifySignal, notifyHaiku, chatCount: () => chats().length };
 }
 
 const siteUrlOf = () => process.env.SITE_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : '');
@@ -108,5 +119,26 @@ export function formatSignal(m, siteUrl = '') {
     ``,
     `<a href="https://pump.fun/coin/${m.mint}">pump.fun</a> · <a href="${m.pairUrl || 'https://dexscreener.com/solana/' + m.mint}">chart</a>${siteUrl ? ` · <a href="${siteUrl}">web</a>` : ''}`,
     `Paper trade dulu. Ambil untung +50%, cut loss -30%.`,
+  ].filter((x) => x !== null).join('\n');
+}
+
+// Isi pesan penilaian KUAT dari Haiku
+export function formatHaiku(m, d, siteUrl = '') {
+  const usd = (n) => '$' + (n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : Math.round(n || 0));
+  const esc = (s) => String(s || '').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
+  const flags = (d.redFlags || []).filter(Boolean);
+  return [
+    `🤖 <b>HAIKU: KUAT</b> · ${esc(m.symbol)}`,
+    `${esc(m.name)}`,
+    ``,
+    d.setup ? `🏷️ ${esc(d.setup)}` : null,
+    `💬 ${esc(d.reason)}`,
+    flags.length ? `⚠️ ${flags.map(esc).join(' · ')}` : null,
+    d.invalidation ? `❌ Salah kalau: ${esc(d.invalidation)}` : null,
+    ``,
+    `MC ${usd(m.marketCapUsd)} · likuiditas ${usd(m.liquidityUsd)} · label detektor ${esc((m.tier || '-').toUpperCase())}`,
+    d.paper ? `📒 Haiku masuk paper trade $${d.paper}` : null,
+    ``,
+    `<a href="https://pump.fun/coin/${m.mint}">pump.fun</a> · <a href="${m.pairUrl || 'https://dexscreener.com/solana/' + m.mint}">chart</a>${siteUrl ? ` · <a href="${siteUrl}/belajar">jurnal Haiku</a>` : ''}`,
   ].filter((x) => x !== null).join('\n');
 }

@@ -95,6 +95,16 @@ export const config = {
     maxLessons: 15, // maksimal pelajaran aktif
     minSamplesForLesson: 20, // pelajaran baru butuh minimal sekian koin dengan setup yang sama
     missedMult: 5, // koin yang DITOLAK Haiku tapi sempat naik >= 5x = peluang terlewat
+    // Paper trade milik Haiku (terpisah dari paper trade manual pemilik)
+    paper: {
+      startUsd: 1000, // saldo virtual awal
+      sizeKuatUsd: 100, // modal per koin berlabel KUAT
+      sizeSedangUsd: 50, // modal per koin berlabel SEDANG
+      takeProfitPct: 50, // keluar semua saat untung >= +50% (gaya pemilik)
+      stopLossPct: -30, // keluar semua saat rugi <= -30% (sama dengan definisi "anjlok")
+      maxHoldMs: 24 * 3600e3, // keluar setelah 24 jam
+      maxOpen: 10, // maksimal posisi terbuka sekaligus
+    },
   },
 
   maxActive: 3000,

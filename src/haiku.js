@@ -27,7 +27,7 @@ Jawab HANYA dengan satu objek JSON tanpa teks lain:
 {"label":"kuat|sedang|lemah|tolak","setup":"jenis setup, maks 8 kata","alasan":"1-3 kalimat berdasar angka","tanda_bahaya":["..."],"salah_kalau":"kondisi yang membuktikan penilaian ini salah"}`;
 
 const EVAL_SYSTEM = `Kamu adalah juri meme coin di web MEME INTELLIGENCE yang sedang mengevaluasi dirinya sendiri.
-Kamu menerima jurnal keputusanmu (label, setup, alasan, hasil: naik maksimal dalam kelipatan dan apakah anjlok), daftar paper trade pemilik, dan pelajaran yang sedang aktif.
+Kamu menerima jurnal keputusanmu (label, setup, alasan, hasil: naik maksimal dalam kelipatan dan apakah anjlok), paper trade pemilik (manual), paper trade milikmu sendiri (masuk otomatis saat kamu memberi KUAT/SEDANG, keluar dengan aturan tetap), dan pelajaran yang sedang aktif.
 
 Tujuan pemilik: ±50–70% koin yang kamu loloskan (kuat/sedang) tidak langsung anjlok, dan peluang 5–10x tidak terlewat.
 
@@ -82,7 +82,7 @@ export function coinPayload(m, smartList = []) {
   };
 }
 
-export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY, fetchImpl = fetch, log = console.log }) {
+export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY, fetchImpl = fetch, log = console.log, onDecision = null }) {
   const inFlight = new Set();
   const attempts = new Map(); // mint -> jumlah percobaan gagal (maks 2, supaya error tidak diulang terus)
   let busy = Promise.resolve(); // satu panggilan juri pada satu waktu, supaya batas harian tidak terlewati
@@ -154,6 +154,13 @@ export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY
         invalidation: j.salah_kalau, detectorTier: m.tier, mcap: m.marketCapUsd, lessonIds: lessons.map((l) => l.id),
       });
       log(`[HAIKU] ${m.symbol} ${verdict.toUpperCase()} · ${j.setup || ''}`);
+      if (onDecision) {
+        try {
+          await onDecision(m, { verdict, setup: j.setup, reason: j.alasan, redFlags: Array.isArray(j.tanda_bahaya) ? j.tanda_bahaya : [], invalidation: j.salah_kalau });
+        } catch (e) {
+          log('haiku onDecision error', e?.message || e);
+        }
+      }
       return verdict;
     } catch (e) {
       attempts.set(m.mint, (attempts.get(m.mint) || 0) + 1);
@@ -165,7 +172,7 @@ export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY
   }
 
   // Evaluasi harian: baca jurnal 24 jam (yang hasilnya sudah 24 jam berjalan), tulis laporan & usulan pelajaran
-  async function dailyEval({ paperRows = [], now = Date.now(), force = false } = {}) {
+  async function dailyEval({ paperRows = [], haikuPaperRows = [], now = Date.now(), force = false } = {}) {
     if (!cfg.enabled || !apiKey || evaluating) return null;
     const day = wibDay(now);
     if (!force && store.db.prepare('SELECT 1 FROM haiku_reports WHERE day = ?').get(day)) return null;
@@ -184,8 +191,12 @@ export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY
         simbol: String(p.symbol || '').slice(0, 20), status: p.status, pnl_usd: Math.round(p.pnl_usd || 0),
         pnl_pct: p.size_usd ? Math.round((p.pnl_usd / p.size_usd) * 100) : null, label_sinyal: p.signal_level || null,
       }));
+      const own = haikuPaperRows.slice(0, 40).map((p) => ({
+        simbol: String(p.symbol || '').slice(0, 20), label: p.verdict, setup: p.setup, status: p.status,
+        pnl_pct: Math.round(p.pnl_pct || 0), naik_maks_pct: Math.round(p.peak_pct || 0), keluar: p.exit_reason || null,
+      }));
       const lessons = store.lessons().filter((l) => l.status !== 'dibuang').map((l) => ({ id: l.id, status: l.status, teks: l.text }));
-      const user = JSON.stringify({ jurnal_3_hari: rows, paper_trade_pemilik: paper, pelajaran: lessons });
+      const user = JSON.stringify({ jurnal_3_hari: rows, paper_trade_pemilik: paper, paper_trade_milikmu: own, pelajaran: lessons });
       const text = await call('evaluasi', EVAL_SYSTEM.replace('{MIN}', String(cfg.minSamplesForLesson)), user, 1500);
       const j = parseJson(text);
       store.db.prepare('INSERT OR REPLACE INTO haiku_reports (day, created_at, summary, proposals) VALUES (?, ?, ?, ?)')
