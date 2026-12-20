@@ -4,6 +4,7 @@
 import { config as c } from './config.js';
 
 export const CHANGELOG = [
+  ['2026-12-21', 'Skor versi 2 (bedah FROGBOY: tag LEMAH di MC $97K, skor 26, lalu naik 5x ke $490K). Harga 5 menit naik tidak lagi dihukum: harga naik + volume 5 menit lebih kencang dari rata-rata 1 jam = +20; harga 5 menit turun = −20 dan tidak boleh KUAT. Top 10 holder dinilai bertahap (< 15% = 15, < 20% = 12, < 25% = 8, < 30% = 3), tidak patah di 22%. Porsi beli dinilai 52–65% (dulu 55–75%). Likuiditas cukup 5 poin (≥ $20K). Alasan: label SEDANG lama hanya 1 dari 5 berhasil (maks 1,38x), sedangkan 9 dari 10 label LEMAH sempat naik ≥ 1,39x. Diuji ulang ke 10 sinyal tercatat: FROGBOY & SATOSHI jadi KUAT, SI & NISEAI (gagal) jadi LEMAH. Sampel masih kecil, dievaluasi lagi tiap hari.'],
   ['2026-12-20', 'Halaman "💎 Dibeli smart money": semua koin pump.fun yang BARU dibeli wallet smart money (48 jam) dipindai dengan saringan detektor dan diberi putusan LOLOS (KUAT/SEDANG/LEMAH) / WASPADA / BAHAYA. Koin lulus < 24 jam yang dibeli smart money ikut dipantau detektor.'],
   ['2026-12-20', 'Saringan honeypot: ≥ 100 beli tapi jual < 5% dari beli (1 jam atau 24 jam) = koin dikeluarkan permanen. Top 10 holder < 3% = sebaran tidak wajar, gagal cek holder. Alasan: ABF (MC naik vertikal ke $4,7 juta, ±2.000 beli, nyaris 0 jual) lolos sebagai SEDANG.'],
   ['2026-12-20', 'Saringan "baru lulus lalu dibuang": sinyal hanya kalau MC ≥ $60K dan likuiditas ≥ $20K, dan koin sudah lulus ≥ 30 menit (dari 15). Label LEMAH tidak lagi tampil sebagai sinyal. Alasan: ZENITH, WORK, Z3R0, SOU, Vivarium bersinyal di MC ±$28–40K & likuiditas ±$10K lalu anjlok, padahal holdernya terlihat sehat; paper trade yang untung rata-rata MC > $800K & likuiditas > $70K.'],
@@ -67,7 +68,7 @@ export function rulesHtml() {
     ]],
     ['4b. Label KUAT / SEDANG / LEMAH', [
       'Koin yang lolos semua syarat di atas diberi skor di belakang layar (angka skornya tidak ditampilkan, supaya tidak memancing judi). Yang tampil hanya labelnya.',
-      'Poin: porsi beli 5 menit (maks 20), rata-rata per transaksi (maks 10), likuiditas (maks 10), volume level KUAT (+10), tren 1 jam (+5), sebaran 10 holder teratas (maks 15), tanpa bundle/sumber SOL sama (maks 10), dev sudah lepas (0% = 5, ≤ 5% = 3), holder bukan wallet baru (+5). Harga 5 menit sudah naik > 25%: −10.',
+      'Poin (versi 2): porsi beli 5 menit 52–65% (maks 15), rata-rata per transaksi $25–75 (maks 10), likuiditas ≥ $20K (+5), volume level KUAT (+10), tren 1 jam (+5). <b>Momentum</b>: harga 5 menit naik ≥ 5% dan volume 5 menit ≥ 1,2× rata-rata per 5 menit dalam 1 jam = +20; harga naik saja = +10; datar = +3; harga 5 menit turun = −20 dan tidak boleh KUAT. Holder: top 10 < 15% = 15, < 20% = 12, < 25% = 8, < 30% = 3; tanpa bundle/sumber SOL sama (maks 10); dev sudah lepas (0% = 5, ≤ 5% = 3); holder bukan wallet baru (+5).',
       '🟢 <b>KUAT</b> = skor ≥ 70. 🟡 <b>SEDANG</b> = 45–69. ⚪ <b>LEMAH</b> = di bawah 45. Koin yang holdernya belum bisa dicek paling tinggi SEDANG.',
       '📲 Hanya sinyal <b>KUAT</b> yang dikirim ke Telegram, sekali per koin. Label <b>LEMAH</b> tidak ditampilkan sebagai sinyal (masuk blok "tidak berlaku lagi" untuk evaluasi).',
     ]],

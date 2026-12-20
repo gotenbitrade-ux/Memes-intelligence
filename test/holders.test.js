@@ -92,3 +92,12 @@ test('skor -> label: holder sehat + ramai = KUAT, tanpa cek holder maksimal SEDA
   const weak = { buys5m: 35, sells5m: 25, volume5mUsd: 1600, liquidityUsd: 12000, priceChange5m: 30 };
   assert.equal(scoreCoin(weak, { level: 'candidate', holders: { top10Pct: 28, bundleSize: 2, clusterSize: 2, devPct: 4, freshWallets: 5 } }).tier, 'lemah');
 });
+
+test('skor v2: FROGBOY (tag LEMAH lalu naik 5x) sekarang KUAT, SI (harga 5m turun, gagal) jadi LEMAH', async () => {
+  const { scoreCoin } = await import('../src/score.js');
+  const frog = { buys5m: 435, sells5m: 304, volume5mUsd: 30230, volume1hUsd: 202715, liquidityUsd: 20896, priceChange5m: 29.49 };
+  const r = scoreCoin(frog, { level: 'strong', holders: { top10Pct: 23.3, devPct: 0.4, bundleSize: 1, clusterSize: 1, freshWallets: 0 } });
+  assert.equal(r.tier, 'kuat');
+  const si = { buys5m: 613, sells5m: 338, volume5mUsd: 23897, volume1hUsd: 415492, liquidityUsd: 23959, priceChange5m: -1.06 };
+  assert.equal(scoreCoin(si, { level: 'strong', holders: { top10Pct: 19.6, devPct: 0, bundleSize: 1, clusterSize: 1, freshWallets: 1 } }).tier, 'lemah');
+});
