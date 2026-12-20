@@ -13,12 +13,14 @@ import { discoverTrending } from './discover.js';
 import { checkHolders, makeRpc } from './holders.js';
 import { createTelegram } from './telegram.js';
 import { createSmartCoins } from './smartcoins.js';
+import { createHaikuStore } from './haiku-store.js';
 
 const store = openDb(config.dbPath);
 const tracker = createTracker(config);
 const paper = createPaper(store.db, config.paper);
 const smart = createSmart(store.db);
 const smartCoins = createSmartCoins(store.db);
+const haiku = createHaikuStore(store.db, config.haiku);
 const smartHolderQueue = new Map(); // mint -> pairAddress (koin dibeli smart money, perlu cek holder)
 const telegram = createTelegram(store.db, { log: (...a) => console.log(new Date().toISOString(), ...a) });
 const SITE_URL = process.env.SITE_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : '');
@@ -110,6 +112,7 @@ async function poll() {
       counters.apiCalls += requests;
       for (const [mint, snap] of snapshots) {
         paper.setPrice(mint, snap.priceUsd, snap.marketCapUsd);
+        haiku.track(mint, snap.marketCapUsd); // ikuti hasil koin yang sudah dinilai Haiku
         const before = tracker.coins.get(mint)?.status;
         const c = tracker.onSnapshot(mint, snap);
         if (c?.honeypot) {

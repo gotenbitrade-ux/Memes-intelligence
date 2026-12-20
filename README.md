@@ -94,3 +94,13 @@ Hanya sinyal berlabel KUAT yang dikirim, sekali per koin.
 ## Cek holder (gratis)
 
 Pakai RPC Solana. RPC publik sering menolak; isi `SOLANA_RPC` dengan RPC gratis sendiri (mis. Helius: `https://mainnet.helius-rpc.com/?api-key=...`) supaya cek holder jalan dan mode ketat aktif.
+
+## 📚 Learning Center (juri AI Claude Haiku 5.5)
+
+Halaman `/belajar` (tombol 📚 di pojok kanan atas): pusat belajar dan jurnal juri AI.
+- **Status & biaya**: aktif/belum, biaya dan jumlah panggilan hari ini, biaya 7 hari.
+- **Rapor 7 hari**: sinyal lolos Haiku yang tidak anjlok (target 50–70%), KUAT vs SEDANG, koin ditolak tapi naik ≥ 5x (peluang terlewat), dan perbandingan dengan detektor tanpa Haiku.
+- **Buku catatan**: pelajaran aktif (maks 15), usulan yang menunggu persetujuan, dan pelajaran yang dibuang.
+- **Evaluasi harian** dan **jurnal keputusan**: tiap koin yang dinilai, dengan label, setup, alasan, tanda bahaya, dan hasilnya (diikuti 48 jam).
+
+Haiku aktif hanya kalau `ANTHROPIC_API_KEY` diisi di Variables Railway. Pengaman: satu koin dinilai sekali, stop otomatis di `HAIKU_DAILY_USD` (default $0,20) atau `HAIKU_MAX_CALLS` (default 100) per hari. Pakai saldo kecil tanpa isi ulang otomatis di akun Anthropic.

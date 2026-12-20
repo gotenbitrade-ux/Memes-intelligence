@@ -10,10 +10,13 @@ import { createSmart, resolveWallet } from './smart.js';
 import { outcome, summarize, maxMult } from './evaluate.js';
 import { rulesHtml } from './rules-page.js';
 import { createSmartCoins, judgeSmartCoin } from './smartcoins.js';
+import { createHaikuStore } from './haiku-store.js';
+import { learningHtml } from './learning-page.js';
 
 const store = openDb(config.dbPath);
 const paper = createPaper(store.db, config.paper);
 const smart = createSmart(store.db);
+const haiku = createHaikuStore(store.db, config.haiku);
 const html = readFileSync(new URL('../public/index.html', import.meta.url));
 // Versi halaman: berubah tiap deploy, supaya tab lama di HP otomatis muat ulang
 const VERSION = String(process.env.RAILWAY_DEPLOYMENT_ID || Date.now());
@@ -43,6 +46,10 @@ createServer(async (req, res) => {
       if (url.pathname === '/api/summary') return json(res, { ...store.summary(), version: VERSION });
       if (url.pathname === '/api/smart') return json(res, smart.list());
       if (url.pathname === '/api/paper') return json(res, { summary: paper.summary(), positions: paper.list(), pin: !!PIN });
+      if (url.pathname === '/belajar') {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+        return res.end(learningView());
+      }
       if (url.pathname === '/aturan') {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
         return res.end(rulesHtml());
@@ -147,6 +154,20 @@ function signalsView() {
     invalid: rows.filter((r) => r.invalid),
     eval: summarize(rows.filter((r) => !r.is_blocked)),
   };
+}
+
+// Learning Center: status, rapor, pelajaran, evaluasi harian, jurnal keputusan Haiku
+function learningView() {
+  const signals = store.signalLog().map((r) => ({ ...r, outcome: outcome(r) }));
+  return learningHtml({
+    cfg: config.haiku,
+    usage: haiku.usage(),
+    overBudget: haiku.overBudget(),
+    metrics: haiku.metrics(signals),
+    lessons: haiku.lessons(),
+    reports: haiku.reports(),
+    journal: haiku.journal({ limit: 300 }),
+  });
 }
 
 // Halaman koin yang baru dibeli smart money + hasil pindaian

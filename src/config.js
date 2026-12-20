@@ -82,6 +82,20 @@ export const config = {
     { mint: '6FtgofvgAMYyAJvNn6M5R5rVqnnffHBhcsfCX2Sopump', symbol: 'DOGEMAS' },
   ],
 
+  // Juri AI (Claude Haiku 5.5) + Learning Center (/belajar).
+  // Aktif hanya kalau ANTHROPIC_API_KEY diisi di Variables server (jangan taruh di kode).
+  haiku: {
+    enabled: !!process.env.ANTHROPIC_API_KEY,
+    model: process.env.HAIKU_MODEL || 'claude-haiku-5-5',
+    priceInPerM: 0.10, // $ per 1 juta token input (API Anthropic langsung)
+    priceOutPerM: 0.50, // $ per 1 juta token output
+    dailyBudgetUsd: Number(process.env.HAIKU_DAILY_USD || 0.2), // stop otomatis kalau biaya hari ini lewat batas
+    maxCallsPerDay: Number(process.env.HAIKU_MAX_CALLS || 100), // stop otomatis kalau panggilan hari ini lewat batas
+    maxLessons: 15, // maksimal pelajaran aktif
+    minSamplesForLesson: 20, // pelajaran baru butuh minimal sekian koin dengan setup yang sama
+    missedMult: 5, // koin yang DITOLAK Haiku tapi sempat naik >= 5x = peluang terlewat
+  },
+
   maxActive: 3000,
   pollMs: 60 * 1000, // cek DexScreener tiap menit
   tickMs: 15 * 1000, // simpan ringkasan
