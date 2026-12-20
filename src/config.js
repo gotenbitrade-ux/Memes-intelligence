@@ -19,7 +19,11 @@ export const config = {
   minAvgTradeUsd: 25, // rata-rata per transaksi di bawah ini = kemungkinan bot
   minLiquidityUsd: 10000, // likuiditas pool minimal
   dumpPct: -20, // harga 5 menit turun segini atau lebih = tanda waspada
-  minPriceChange5m: -3, // harga 5 menit boleh datar/koreksi tipis (dulu wajib naik, terlalu ketat)
+  minPriceChange5m: -3,
+
+  // Saringan pump & dump (dari sinyal yang gagal, mis. Z3R0C00L: sinyal di umur 6 menit, harga 5m sudah +52%)
+  minAgeMinForSignal: 15, // koin yang baru lulus < 15 menit sering dipompa bot lalu dibuang: tunggu dulu
+  maxPc5mForSignal: 40, // harga 5 menit sudah naik > 40% = sudah terbang, masuk sekarang telat // harga 5 menit boleh datar/koreksi tipis (dulu wajib naik, terlalu ketat)
 
   // Jalur kedua: tren 1 jam yang kuat dan stabil (koin trending yang ramai terus,
   // walau 5 menit terakhir sedang jeda). Minimal jadi "kandidat".

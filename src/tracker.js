@@ -115,8 +115,14 @@ export function createTracker(cfg) {
     if (s.priceChange5m != null && s.priceChange5m <= cfg.dumpPct) c.flags.push('dump');
     if (s.liquidityUsd < cfg.minLiquidityUsd) c.flags.push('lowliq');
 
+    // Saringan pump & dump
+    const ageMin = (now - c.graduatedAt) / 60000;
+    const tooFresh = cfg.minAgeMinForSignal != null && ageMin < cfg.minAgeMinForSignal;
+    const tooLate = cfg.maxPc5mForSignal != null && s.priceChange5m != null && s.priceChange5m > cfg.maxPc5mForSignal;
+    if (tooFresh) c.flags.push('fresh');
+    if (tooLate) c.flags.push('late');
     const minPc = cfg.minPriceChange5m ?? 0;
-    const clean = !bot && buyRatio >= cfg.minBuyRatio && s.liquidityUsd >= cfg.minLiquidityUsd &&
+    const clean = !bot && !tooFresh && !tooLate && buyRatio >= cfg.minBuyRatio && s.liquidityUsd >= cfg.minLiquidityUsd &&
       (s.priceChange5m == null || s.priceChange5m >= minPc);
 
     let level = 'watching';
@@ -130,7 +136,7 @@ export function createTracker(cfg) {
       const t1 = (s.buys1h || 0) + (s.sells1h || 0);
       const ratio1 = t1 ? s.buys1h / t1 : 0;
       const avg1 = t1 ? (s.volume1hUsd || 0) / t1 : 0;
-      const trend = !bot && s.buys1h >= m1.buys1h && s.volume1hUsd >= m1.volume1hUsd && ratio1 >= m1.minBuyRatio &&
+      const trend = !bot && !tooFresh && !tooLate && s.buys1h >= m1.buys1h && s.volume1hUsd >= m1.volume1hUsd && ratio1 >= m1.minBuyRatio &&
         avg1 >= cfg.minAvgTradeUsd && s.liquidityUsd >= cfg.minLiquidityUsd &&
         s.priceChange1h != null && s.priceChange1h > 0 &&
         !(s.priceChange5m != null && s.priceChange5m <= cfg.dumpPct) && s.sells5m <= s.buys5m;

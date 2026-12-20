@@ -115,8 +115,27 @@ function signalsView() {
   const validMints = new Set(rows.filter((r) => !r.invalid).map((r) => r.mint));
   const valid = smart.attach(store.listCoins({ view: 'signals', limit: 300, maxAgeMs: config.keepWatchingMs }))
     .filter((c) => validMints.has(c.mint) || !rows.some((r) => r.mint === c.mint));
+  // Belajar dari paper trade: ciri rata-rata sinyal di koin yang kamu beli, untung vs rugi
+  const avg = (list, f) => { const v = list.map(f).filter((x) => x != null && !Number.isNaN(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const traded = rows.filter((r) => r.paper && !r.backfilled);
+  const feat = (list) => ({
+    n: list.length,
+    age: avg(list, (r) => r.age_min),
+    mcap: avg(list, (r) => r.signal_mcap),
+    liq: avg(list, (r) => r.liquidity),
+    avgTrade: avg(list, (r) => r.avg_trade),
+    buyPct: avg(list, (r) => ((r.buys5m || 0) + (r.sells5m || 0) ? (r.buys5m / (r.buys5m + r.sells5m)) * 100 : null)),
+    pc5m: avg(list, (r) => r.pc5m),
+  });
+  const paperEval = {
+    total: rows.filter((r) => r.paper).length,
+    withData: traded.length,
+    profit: feat(traded.filter((r) => r.paper.pnl_usd > 0)),
+    loss: feat(traded.filter((r) => r.paper.pnl_usd <= 0)),
+  };
   return {
     valid,
+    paperEval,
     invalid: rows.filter((r) => r.invalid),
     eval: summarize(rows.filter((r) => !r.is_blocked)),
   };

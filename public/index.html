@@ -207,8 +207,8 @@ try { pin = localStorage.getItem('paperPin') || ''; } catch {}
 
 const $ = (id) => document.getElementById(id);
 const label = { strong:'KUAT', candidate:'KANDIDAT', watching:'DIPANTAU', expired:'SELESAI' };
-const flagText = { sell:'📉 jual menang', dump:'⚠️ harga turun', trend1h:'🔥 tren 1 jam' };
-const RULES = 'Koin bertanda bot (transaksi receh) atau likuiditas < $10K disembunyikan. Pantauan: koin baru lulus + koin trending PumpSwap (GeckoTerminal). Sinyal dinilai tiap menit dari 5 menit terakhir: beli ≥ 55%, rata-rata ≥ $25/trx, likuiditas ≥ $10K, harga tidak turun > 3%. Kandidat ≥ 30 beli & vol ≥ $3K · Kuat ≥ 80 beli & vol ≥ $10K. 🔥 Tren 1 jam: ≥ 400 beli & vol ≥ $40K sejam, beli ≥ 55%, harga 1 jam naik.';
+const flagText = { sell:'📉 jual menang', dump:'⚠️ harga turun', trend1h:'🔥 tren 1 jam', fresh:'⏳ baru lulus, tunggu', late:'🚀 sudah terbang' };
+const RULES = 'Koin bertanda bot (transaksi receh) atau likuiditas < $10K disembunyikan. Pantauan: koin baru lulus + koin trending PumpSwap (GeckoTerminal). Sinyal dinilai tiap menit dari 5 menit terakhir: beli ≥ 55%, rata-rata ≥ $25/trx, likuiditas ≥ $10K, harga tidak turun > 3%, koin sudah lulus ≥ 15 menit, harga 5 menit belum naik > 40%. Kandidat ≥ 30 beli & vol ≥ $3K · Kuat ≥ 80 beli & vol ≥ $10K. 🔥 Tren 1 jam: ≥ 400 beli & vol ≥ $40K sejam, beli ≥ 55%, harga 1 jam naik.';
 
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 const usd = (n) => { n = Number(n) || 0; const a = Math.abs(n); return a >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : a >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : n.toFixed(0); };
@@ -362,6 +362,23 @@ function evalBlock(e) {
     <h4>Ciri sinyal yang sering berhasil / gagal</h4>
     ${e.done < 20 ? '<p>Data masih sedikit (' + e.done + ' sinyal selesai). Kesimpulan baru bisa dipercaya setelah puluhan sinyal.</p>' : ''}
     ${groups}</div>`;
+}
+
+function paperEvalBlock(p) {
+  if (!p || !p.total) return '';
+  const f = (v, fmt) => (v == null ? '-' : fmt(v));
+  const rowsDef = [
+    ['Umur koin saat sinyal', (x) => f(x.age, (v) => Math.round(v) + ' mnt')],
+    ['MC saat sinyal', (x) => f(x.mcap, (v) => '$' + su(v))],
+    ['Likuiditas', (x) => f(x.liq, (v) => '$' + su(v))],
+    ['Rata-rata/transaksi', (x) => f(x.avgTrade, (v) => '$' + v.toFixed(0))],
+    ['Porsi beli 5 menit', (x) => f(x.buyPct, (v) => v.toFixed(0) + '%')],
+    ['Harga 5 menit', (x) => f(x.pc5m, (v) => pct(v))],
+  ];
+  return `<div class="sect evalbox"><h3>💼 Belajar dari paper trade kamu</h3>
+    <p>Ciri rata-rata saat sinyal muncul, di koin yang kamu beli: yang akhirnya untung vs rugi. ${p.total} koin pernah kamu beli${p.withData < p.total ? `, ${p.withData} punya data ciri lengkap (sinyal sebelum hari ini belum tercatat cirinya)` : ''}.</p>
+    <table class="etab"><tr><th></th><th class="g">Untung (${p.profit.n})</th><th class="r">Rugi (${p.loss.n})</th></tr>
+    ${rowsDef.map(([k, fn]) => `<tr><td style="text-align:left">${k}</td><td>${fn(p.profit)}</td><td>${fn(p.loss)}</td></tr>`).join('')}</table></div>`;
 }
 
 function sheetHtml(c) {
@@ -550,7 +567,7 @@ async function load() {
       coins = d.valid;
       $('grid').classList.add('list');
       $('grid').innerHTML = (d.valid.length ? d.valid.map(coinCard).join('') : '<div class="empty">🔍 Belum ada sinyal yang masih berlaku.</div>')
-        + invalidBlock(d.invalid) + evalBlock(d.eval);
+        + invalidBlock(d.invalid) + evalBlock(d.eval) + paperEvalBlock(d.paperEval);
       return;
     }
     const [sum, list] = await Promise.all([
