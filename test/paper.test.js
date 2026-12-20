@@ -50,13 +50,16 @@ test('puncak harga tercatat & koin dipegang tetap dipantau', () => {
   assert.deepEqual(p.openMints(), ['M']);
 });
 
-test('reset mengembalikan saldo awal', () => {
+test('reset mengembalikan saldo awal tanpa menghapus riwayat', () => {
   const p = mk();
   p.setPrice('M', 1, 1, 0);
   p.buy(coin, 300, 0);
   p.reset();
   assert.equal(p.summary().cashUsd, 1000);
-  assert.equal(p.list().length, 0);
+  assert.equal(p.summary().open, 0);
+  assert.equal(p.list().length, 1);
+  assert.equal(p.list()[0].status, 'archived');
+  assert.deepEqual(p.openMints(), []);
 });
 
 test('beli lagi koin yang sama = satu posisi dengan harga rata-rata', () => {

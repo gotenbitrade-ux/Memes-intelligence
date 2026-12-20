@@ -53,7 +53,8 @@ export function createPaper(db, { startBalanceUsd, costPct }) {
       FROM paper_positions p LEFT JOIN prices pr ON pr.mint = p.mint
       ORDER BY (p.status = 'open') DESC, p.opened_at DESC LIMIT 300`),
     openMints: db.prepare("SELECT DISTINCT mint FROM paper_positions WHERE status = 'open'"),
-    wipe: db.prepare('DELETE FROM paper_positions'),
+    // Reset tidak menghapus riwayat (bahan evaluasi): posisi terbuka diarsipkan
+    archiveOpen: db.prepare("UPDATE paper_positions SET status = 'archived', closed_at = ? WHERE status = 'open'"),
   };
 
   // Gabungkan beberapa posisi terbuka di koin yang sama jadi satu (seperti di pump.fun):
@@ -172,7 +173,7 @@ export function createPaper(db, { startBalanceUsd, costPct }) {
 
   function reset() {
     tx(() => {
-      q.wipe.run();
+      q.archiveOpen.run(Date.now());
       q.reset.run();
     });
   }

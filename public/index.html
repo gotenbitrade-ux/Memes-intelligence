@@ -122,6 +122,18 @@
   .tfs button { background:transparent; border:0; color:var(--dim); padding:5px 12px; border-radius:8px; font-weight:700; cursor:pointer; }
   .tfs button.on { background:var(--card2); color:var(--text); }
 
+  .sbar { position:sticky; top:-16px; z-index:3; margin:-16px -16px 10px; padding:12px 16px; display:flex; align-items:center; gap:10px; background:rgba(22,24,28,.97); backdrop-filter:blur(8px); border-bottom:1px solid var(--line); border-radius:20px 20px 0 0; }
+  .sback { background:none; border:0; color:var(--text); font-size:30px; line-height:1; padding:0 6px 4px 0; cursor:pointer; }
+  .simg .img { width:34px; height:34px; flex:0 0 34px; border-radius:8px; font-size:12px; }
+  .ssym { color:var(--dim); font-weight:600; font-size:15px; max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ssep { width:1px; height:16px; background:var(--line); }
+  .sage { color:var(--green); font-size:14px; white-space:nowrap; }
+  .smc { margin-left:auto; font-weight:800; font-size:18px; }
+  .subtabs { display:flex; gap:18px; border-bottom:1px solid var(--line); margin:4px 0 0; }
+  .subtabs button { background:none; border:0; color:var(--dim); font-weight:800; font-size:16px; padding:10px 2px; cursor:pointer; border-bottom:2px solid transparent; }
+  .subtabs button.on { color:var(--text); border-bottom-color:var(--text); } .subtabs small { color:var(--dim2); font-size:12px; }
+  .rr .pnl { font-size:16px; font-weight:800; } .rr .pp { font-size:12px; font-weight:700; padding:2px 8px; border-radius:7px; background:var(--green-d); }
+  .rr .pp.down { background:var(--red-d); }
   .sect { margin:22px 0 6px; }
   .sect h3 { margin:0 0 4px; font-size:15px; } .sect h3 small { color:var(--dim); font-weight:600; }
   .sect p { margin:0 0 8px; color:var(--dim2); font-size:12px; }
@@ -387,7 +399,9 @@ function sheetHtml(c) {
   const sinceSignal = sig ? ((now - sig) / sig) * 100 : null;
   const peakFromSignal = sig ? ((peak - sig) / sig) * 100 : null;
   const link = c.pair_url || `https://dexscreener.com/solana/${c.mint}`;
-  return `<div class="grab"></div>
+  return `<div class="sbar"><button class="sback" id="sback" aria-label="tutup">‹</button>
+      <div class="simg">${avatar(c)}</div><span class="ssym">${esc(c.symbol) || '?'}</span><span class="ssep"></span>
+      <span class="sage">🌱 ${ageShort(c.created_at)}</span><span class="smc">$${su(now)}</span></div>
     <div class="head">${avatar(c)}<div class="who"><div class="sym">${esc(c.symbol) || '?'}</div><div class="nm">${esc(c.name)}</div>
       <div class="mc">MC <b>$${usd(now)}</b> <span class="${cls(c.price_change_5m)}">${pct(c.price_change_5m)} 5m</span></div></div>
       <span class="badge b-${esc(c.status)}">${label[c.status] || esc(c.status)}</span></div>
@@ -423,6 +437,7 @@ function openSheet(mint) {
   $('amt').oninput = (e) => (lastAmount = Number(e.target.value) || lastAmount);
   $('sheet').querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => { $('amt').value = b.dataset.q; lastAmount = Number(b.dataset.q); }));
   $('blockBtn').onclick = () => blockCoin(mint);
+  $('sback').onclick = closeSheet;
   $('sheet').querySelectorAll('[data-tf]').forEach((b) => (b.onclick = () => {
     chartTf = b.dataset.tf;
     $('chartFrame').src = chartSrc(b.parentNode.dataset.pair);
@@ -499,10 +514,38 @@ async function loadPaper() {
     <div><span>Win rate</span><b style="font-size:20px">${s.winRate == null ? '-' : Math.round(s.winRate * 100) + '%'}</b><span>${s.wins}/${s.closed} ditutup untung</span></div>
     <button class="btn ghost reset" id="reset">Reset saldo</button>
   </div>`;
-  $('reset').onclick = (e) => { if (confirm('Hapus semua posisi dan kembalikan saldo awal?')) act(e.target, () => post('/api/paper/reset', {})); };
-  $('grid').innerHTML = d.positions.length
-    ? d.positions.map((p) => posCard({ ...p, image_url: imgs[p.mint] })).join('')
-    : '<div class="empty">💼 Belum ada posisi.<br>Buka tab sinyal atau koin lulus, ketuk kartu koin, lalu tekan Beli.</div>';
+  $('reset').onclick = (e) => { if (confirm('Kembalikan saldo awal? Posisi terbuka diarsipkan, riwayat tetap disimpan untuk evaluasi.')) act(e.target, () => post('/api/paper/reset', {})); };
+  const open = d.positions.filter((p) => p.status === 'open');
+  const closed = d.positions.filter((p) => p.status !== 'open').sort((a, b) => (b.closed_at || 0) - (a.closed_at || 0));
+  $('port').insertAdjacentHTML('beforeend', `<div class="subtabs"><button data-pt="open" class="${paperTab === 'open' ? 'on' : ''}">Terbuka <small>${open.length}</small></button><button data-pt="closed" class="${paperTab === 'closed' ? 'on' : ''}">Ditutup <small>${closed.length}</small></button></div>`);
+  $('port').querySelectorAll('[data-pt]').forEach((b) => (b.onclick = () => { paperTab = b.dataset.pt; load(); }));
+  if (paperTab === 'closed') {
+    $('grid').classList.add('list');
+    $('grid').innerHTML = closed.length ? closed.map((p) => closedRow({ ...p, image_url: imgs[p.mint] })).join('') : '<div class="empty">📜 Belum ada trade yang ditutup.</div>';
+    return;
+  }
+  $('grid').classList.remove('list');
+  $('grid').innerHTML = open.length
+    ? open.map((p) => posCard({ ...p, image_url: imgs[p.mint] })).join('')
+    : '<div class="empty">💼 Belum ada posisi terbuka.<br>Buka tab sinyal atau koin lulus, ketuk koin, lalu tekan Beli.</div>';
+}
+let paperTab = 'open';
+function agoLong(ms) {
+  if (!ms) return '-';
+  const m = Math.floor((Date.now() - ms) / 60000);
+  return m < 1 ? 'baru saja' : m < 60 ? m + 'm yang lalu' : m < 1440 ? Math.floor(m / 60) + 'j yang lalu' : Math.floor(m / 1440) + 'h yang lalu';
+}
+function closedRow(p) {
+  const up = (p.pnl_usd || 0) >= 0;
+  const lvl = p.signal_level === 'strong' ? '<span class="tag strong">KUAT</span>' : p.signal_level === 'candidate' ? '<span class="tag candidate">KANDIDAT</span>' : '';
+  return `<a class="row" href="https://pump.fun/coin/${esc(p.mint)}" target="_blank" rel="noopener">
+    <div class="av">${avatar({ symbol:p.symbol, mint:p.mint, image_url:p.image_url })}</div>
+    <div class="rmid">
+      <div class="rl1"><span class="n">${esc(p.name || p.symbol) || '?'}</span>${lvl}</div>
+      <div class="rl2"><span>${esc(p.symbol)} · ${p.status === 'archived' ? 'Diarsipkan' : 'Ditutup'} ${agoLong(p.closed_at)}${(p.buy_count || 1) > 1 ? ' · ' + p.buy_count + '× beli' : ''}</span></div>
+    </div>
+    <div class="rr"><div class="pnl ${up ? 'up' : 'down'}">${up ? '+' : '-'}$${Math.abs(p.pnl_usd || 0).toFixed(2)}</div><div class="pp ${up ? 'up' : 'down'}">${up ? '↑' : '↓'} ${Math.abs(p.pnl_pct || 0).toFixed(1)}%</div></div>
+  </a>`;
 }
 
 /* ---------- Smart money ---------- */
