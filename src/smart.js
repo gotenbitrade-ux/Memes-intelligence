@@ -146,21 +146,53 @@ export async function resolveWallet(input, fetchImpl = fetch, depth = 0) {
   throw new Error('Tidak bisa menemukan profil dari link itu. Coba link bagikan profil pump.fun atau alamat wallet.');
 }
 
+// Header seperti browser biasa; tanpa ini pump.fun sering menolak permintaan dari server
+const HEADERS = {
+  accept: 'application/json, text/plain, */*',
+  'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+  origin: 'https://pump.fun',
+  referer: 'https://pump.fun/',
+};
+const API_HOSTS = ['https://frontend-api-v3.pump.fun', 'https://frontend-api-v2.pump.fun', 'https://frontend-api.pump.fun'];
+
 async function fromUser(idOrName, fetchImpl) {
   if (!UUID.test(idOrName) && !/^[A-Za-z0-9_.]{2,32}$/.test(idOrName)) throw new Error('Format tidak dikenali.');
-  const res = await fetchImpl(`https://frontend-api-v3.pump.fun/users/${encodeURIComponent(idOrName)}`, {
-    headers: { accept: 'application/json' },
-  });
-  if (!res.ok) throw new Error('Profil pump.fun tidak ditemukan. Pakai link bagikan profil atau alamat wallet.');
-  const u = await res.json();
-  const address = u.address || u.canonical_svm_wallet;
-  if (!address || !BASE58.test(address)) throw new Error('Alamat wallet tidak ada di profil itu.');
-  return { address, username: u.username || '' };
+  const tried = [];
+  // 1. API profil pump.fun (beberapa alamat cadangan)
+  for (const host of API_HOSTS) {
+    try {
+      const res = await fetchImpl(`${host}/users/${encodeURIComponent(idOrName)}`, { headers: HEADERS });
+      tried.push(`${host.replace('https://', '')}=${res.status}`);
+      if (!res.ok) continue;
+      const u = await res.json();
+      const address = u.address || u.canonical_svm_wallet;
+      if (address && BASE58.test(address)) return { address, username: u.username || '' };
+    } catch (e) {
+      tried.push(`${host.replace('https://', '')}=gagal`);
+    }
+  }
+  // 2. Halaman profil: alamat wallet ada di teks gambar profil
+  try {
+    const res = await fetchImpl(`https://pump.fun/profile/${encodeURIComponent(idOrName)}`, {
+      headers: { ...HEADERS, accept: 'text/html' },
+    });
+    tried.push(`halaman=${res.status}`);
+    if (res.ok && res.text) {
+      const html = await res.text();
+      const m = html.match(/"address"\s*:\s*"([1-9A-HJ-NP-Za-km-z]{32,44})"/) || html.match(/alt="([1-9A-HJ-NP-Za-km-z]{32,44})"/);
+      const name = html.match(/"username"\s*:\s*"([^"]{1,40})"/);
+      if (m) return { address: m[1], username: name ? name[1] : '' };
+    }
+  } catch {
+    tried.push('halaman=gagal');
+  }
+  console.log('smart resolve failed', idOrName, tried.join(' '));
+  throw new Error(`pump.fun menolak permintaan dari server (${tried.join(', ')}). Tempel alamat wallet langsung saja.`);
 }
 
 async function usernameOf(address, fetchImpl) {
   try {
-    const res = await fetchImpl(`https://frontend-api-v3.pump.fun/users/${address}`, { headers: { accept: 'application/json' } });
+    const res = await fetchImpl(`https://frontend-api-v3.pump.fun/users/${address}`, { headers: HEADERS });
     if (!res.ok) return '';
     const u = await res.json();
     return u.username || '';

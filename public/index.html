@@ -360,7 +360,7 @@ async function loadSmart() {
       <b>Tambah smart money</b>
       <input id="swIn" placeholder="Tempel link bagikan profil pump.fun, link profil, atau alamat wallet">
       <div class="row"><input id="swLabel" placeholder="Nama (opsional)"><button class="btn buy" id="swAdd">Tambah</button></div>
-      <div class="note">Di aplikasi pump.fun: buka profil → Bagikan → salin link, lalu tempel di sini. Alamat wallet diambil otomatis.</div>
+      <div class="note">Di aplikasi pump.fun: buka profil → Bagikan → salin link, lalu tempel di sini. Kalau gagal, tempel alamat wallet-nya langsung.</div>
     </div>`;
     $('swAdd').onclick = (e) => act(e.target, async () => {
       const w = await post('/api/smart/add', { input: $('swIn').value, label: $('swLabel').value.trim() });
