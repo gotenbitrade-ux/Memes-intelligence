@@ -19,6 +19,8 @@ const smart = createSmart(store.db);
 // Pulihkan koin yang masih dalam masa pantau (supaya restart tidak menghapus pantauan)
 // Buang koin yang bukan pump.fun (saham xStock, launchpad lain) yang sempat masuk
 store.db.exec("UPDATE coins SET status = 'expired' WHERE mint NOT LIKE '%pump' OR name LIKE '%xStock%'");
+// Koin lama (lulus lebih dari 24 jam) keluar dari pantauan
+store.db.prepare("UPDATE coins SET status = 'expired' WHERE created_at < ?").run(Date.now() - config.keepWatchingMs);
 // Koin yang ditandai bot
 for (const b of config.blockedSeed || []) store.block(b.mint, b.symbol, 'ditandai bot oleh pemilik');
 for (const m of store.blockedMints()) tracker.block(m);

@@ -10,8 +10,9 @@ Yang dipantau hanya koin pump.fun (alamat berakhiran `pump`) yang sudah **lulus 
 
 Sumber data gratis, tanpa API key:
 - **PumpPortal** websocket `subscribeMigration`: kabar koin yang lulus.
-- **GeckoTerminal** API: tiap 2 menit ambil koin PumpSwap teramai & trending (termasuk yang lulus sebelum mesin menyala atau lebih dari sehari lalu).
-- **DexScreener** API: tiap menit cek aktivitas semua koin yang dipantau (30 koin per panggilan). Koin dilepas setelah 24 jam **sepi** (bukan 24 jam sejak lulus).
+- **GeckoTerminal** API: tiap 2 menit ambil koin PumpSwap teramai & trending yang lulus **kurang dari 24 jam** lalu (menangkap yang terlewat kabar lulusnya).
+- **DexScreener** API: tiap menit cek aktivitas semua koin yang dipantau (30 koin per panggilan).
+- **Koin lama tidak masuk**: koin yang lulus lebih dari 24 jam lalu tidak dipantau dan tidak ditampilkan, walau sedang trending. Umur dicek ulang dari jam pool PumpSwap dibuat (DexScreener).
 
 Tiap cek, koin dinilai ulang (jendela 5 menit terakhir):
 

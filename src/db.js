@@ -143,7 +143,7 @@ export function openDb(path) {
     // Koin yang masih dalam masa pantau, untuk dipulihkan setelah restart
     loadActive(sinceMs) {
       return db
-        .prepare("SELECT * FROM coins WHERE status != 'expired' AND COALESCE(last_active_at, created_at) >= ?")
+        .prepare("SELECT * FROM coins WHERE status != 'expired' AND created_at >= ?")
         .all(sinceMs);
     },
     // kolom stats: new_tokens = koin lulus baru, trades = panggilan DexScreener
@@ -154,9 +154,10 @@ export function openDb(path) {
       return db.prepare('SELECT * FROM coins WHERE mint = ?').get(mint);
     },
     // view: signals (default) | live (sedang bersinyal) | all (semua yang dipantau)
-    listCoins({ view = 'signals', limit = 100 } = {}) {
-      // Koin yang sedang ditandai bot atau likuiditas tipis tidak ditampilkan sama sekali
-      const clean = "mint LIKE '%pump' AND mint NOT IN (SELECT mint FROM blocked) AND (',' || COALESCE(flags, '') || ',') NOT LIKE '%,bot,%' AND (',' || COALESCE(flags, '') || ',') NOT LIKE '%,lowliq,%'";
+    listCoins({ view = 'signals', limit = 100, maxAgeMs = 24 * 60 * 60 * 1000 } = {}) {
+      // Koin lama (lulus > 24 jam), bot, atau likuiditas tipis tidak ditampilkan sama sekali
+      const since = Date.now() - maxAgeMs;
+      const clean = "created_at >= " + Number(since) + " AND mint LIKE '%pump' AND mint NOT IN (SELECT mint FROM blocked) AND (',' || COALESCE(flags, '') || ',') NOT LIKE '%,bot,%' AND (',' || COALESCE(flags, '') || ',') NOT LIKE '%,lowliq,%'";
       const q = {
         signals: `SELECT * FROM coins WHERE signal_at IS NOT NULL AND ${clean} ORDER BY signal_at DESC LIMIT ?`,
         live: `SELECT * FROM coins WHERE status IN ('strong','candidate') AND ${clean} ORDER BY volume_5m_usd DESC LIMIT ?`,

@@ -45,12 +45,10 @@ export function createTracker(cfg) {
 
   // Koin ditemukan di daftar trending GeckoTerminal. Kalau sudah dipantau, perpanjang masa pantaunya.
   function onDiscover(info, now = Date.now()) {
-    const c = coins.get(info?.mint);
-    if (c) {
-      c.lastActiveAt = now;
-      return null;
-    }
-    return add(info?.mint, { pool: info.pool, name: info.name, graduatedAt: info.graduatedAt || now, source: 'trending', lastActiveAt: now }, now);
+    // Koin lama (lulus > 24 jam) atau umur tidak diketahui: abaikan
+    if (!info?.graduatedAt || now - info.graduatedAt >= cfg.keepWatchingMs) return null;
+    if (coins.has(info.mint)) return null;
+    return add(info?.mint, { pool: info.pool, name: info.name, graduatedAt: info.graduatedAt, source: 'trending', lastActiveAt: now }, now);
   }
 
   // Pulihkan dari database setelah server restart
@@ -79,6 +77,12 @@ export function createTracker(cfg) {
       coins.delete(mint);
       return null;
     }
+    // Jam lulus sebenarnya = jam pool PumpSwap dibuat. Kalau ternyata koin lama, lepas.
+    if (snap.pairCreatedAt && snap.dexId === 'pumpswap' && snap.pairCreatedAt < c.graduatedAt) c.graduatedAt = snap.pairCreatedAt;
+    if (now - c.graduatedAt >= cfg.keepWatchingMs) {
+      coins.delete(mint);
+      return null;
+    }
     c.snap = snap;
     if (snap.name) c.name = snap.name;
     if (snap.symbol) c.symbol = snap.symbol;
@@ -87,7 +91,7 @@ export function createTracker(cfg) {
       c.peakMcap = snap.marketCapUsd;
       c.peakMcapAt = now;
     }
-    if ((snap.buys5m || 0) >= (cfg.activeBuys5m ?? 15)) c.lastActiveAt = now;
+    c.lastActiveAt = now;
     evaluate(c, now);
     return c;
   }
@@ -195,7 +199,7 @@ export function createTracker(cfg) {
   function expire(now = Date.now()) {
     const out = [];
     for (const c of [...coins.values()]) {
-      if (now - Math.max(c.graduatedAt, c.lastActiveAt || 0) >= cfg.keepWatchingMs) {
+      if (now - c.graduatedAt >= cfg.keepWatchingMs) {
         c.status = 'expired';
         out.push(metrics(c));
         coins.delete(c.mint);
@@ -209,7 +213,7 @@ export function createTracker(cfg) {
     if (coins.size <= max) return [];
     const quiet = [...coins.values()]
       .filter((c) => !c.signalAt)
-      .sort((a, b) => (a.lastActiveAt || a.graduatedAt) - (b.lastActiveAt || b.graduatedAt));
+      .sort((a, b) => a.graduatedAt - b.graduatedAt);
     const out = [];
     while (coins.size > max && quiet.length) {
       const c = quiet.shift();

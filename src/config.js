@@ -25,15 +25,12 @@ export const config = {
   // walau 5 menit terakhir sedang jeda). Minimal jadi "kandidat".
   momentum1h: { buys1h: 400, volume1hUsd: 40000, minBuyRatio: 0.55 },
 
-  // Koin dianggap masih hidup kalau 5 menit terakhir ada sekian transaksi beli.
-  // Masa pantau 24 jam dihitung dari terakhir kali hidup, bukan dari jam lulus.
-  activeBuys5m: 15,
-
-  // Penemu koin trending lewat GeckoTerminal (gratis): koin PumpSwap teramai,
-  // termasuk yang lulus sebelum mesin menyala. Matikan dengan DISCOVER=0.
+  // Penemu koin trending lewat GeckoTerminal (gratis): koin PumpSwap teramai yang lulus
+  // kurang dari 24 jam lalu tapi terlewat kabar lulusnya. Matikan dengan DISCOVER=0.
   discover: { enabled: process.env.DISCOVER !== '0', everyMs: 2 * 60 * 1000, pages: 2 },
 
-  // Koin lulus dipantau selama sekian lama setelah lulus
+  // Koin lulus dipantau selama sekian lama setelah lulus. Koin yang lulus lebih lama dari ini
+  // dianggap KOIN LAMA: tidak dipantau dan tidak ditampilkan, walau sedang trending.
   keepWatchingMs: 24 * 60 * 60 * 1000, // 24 jam
 
   // Paper trade manual

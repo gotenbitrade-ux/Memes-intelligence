@@ -28,15 +28,24 @@ test('GeckoTerminal: gabung tanpa dobel, tahan error', async () => {
   assert.equal(r.errors, 1);
 });
 
-test('koin trending lama ikut dipantau & masa pantau dihitung dari terakhir ramai', () => {
+test('koin lama (lulus > 24 jam) tidak dipantau walau trending', () => {
   const t = createTracker(config);
   const H = 3600e3;
-  assert.ok(t.onDiscover({ mint: 'Tpump', graduatedAt: 0 }, 48 * H));
-  assert.equal(t.coins.get('Tpump').source, 'trending');
-  // masih ramai di jam ke-60
-  t.onSnapshot('Tpump', { buys5m: 50, sells5m: 10, volume5mUsd: 4000, liquidityUsd: 30000, priceChange5m: 2 }, 60 * H);
-  assert.equal(t.expire(80 * H).length, 0);
-  assert.equal(t.expire(84 * H).length, 1);
+  assert.equal(t.onDiscover({ mint: 'OLDpump', graduatedAt: 0 }, 48 * H), null);
+  assert.equal(t.onDiscover({ mint: 'NOAGEpump' }, 48 * H), null);
+  assert.ok(t.onDiscover({ mint: 'NEWpump', graduatedAt: 40 * H }, 48 * H));
+  assert.equal(t.coins.get('NEWpump').source, 'trending');
+  // tetap dilepas 24 jam setelah lulus walau masih ramai
+  t.onSnapshot('NEWpump', { buys5m: 50, sells5m: 10, volume5mUsd: 4000, liquidityUsd: 30000, priceChange5m: 2 }, 60 * H);
+  assert.equal(t.expire(64 * H).length, 1);
+});
+
+test('kabar lulus palsu: DexScreener bilang pool sudah tua = dilepas', () => {
+  const t = createTracker(config);
+  const H = 3600e3;
+  t.onMigration({ mint: 'TUApump' }, 100 * H);
+  assert.equal(t.onSnapshot('TUApump', { buys5m: 50, sells5m: 1, volume5mUsd: 9000, liquidityUsd: 30000, dexId: 'pumpswap', pairCreatedAt: 10 * H }, 100 * H), null);
+  assert.equal(t.coins.size, 0);
 });
 
 test('harga 5 menit datar tetap boleh bersinyal', () => {

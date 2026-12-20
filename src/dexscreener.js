@@ -31,6 +31,7 @@ export function toSnapshot(pair) {
     telegram: social(pair, 'telegram'),
     website: pair.info?.websites?.[0]?.url || '',
     dexId: pair.dexId || '',
+    pairCreatedAt: Number(pair.pairCreatedAt) || null,
     pairUrl: pair.url || '',
   };
 }

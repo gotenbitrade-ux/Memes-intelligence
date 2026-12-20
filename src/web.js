@@ -33,7 +33,7 @@ createServer(async (req, res) => {
       if (url.pathname === '/api/coins') {
         const view = url.searchParams.get('view') || 'signals';
         const limit = Math.min(Number(url.searchParams.get('limit') || 100), 500);
-        return json(res, smart.attach(store.listCoins({ view, limit })));
+        return json(res, smart.attach(store.listCoins({ view, limit, maxAgeMs: config.keepWatchingMs })));
       }
       if (url.pathname === '/api/summary') return json(res, { ...store.summary(), version: VERSION });
       if (url.pathname === '/api/smart') return json(res, smart.list());
