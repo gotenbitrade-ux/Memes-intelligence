@@ -114,6 +114,35 @@
   .addbox .row input { flex:1; }
   .wal { font-family:ui-monospace, Menlo, monospace; font-size:11px; color:var(--dim); word-break:break-all; }
   #toast { position:fixed; left:50%; bottom:calc(20px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:#22262d; border:1px solid var(--line); padding:11px 16px; border-radius:12px; display:none; z-index:20; max-width:92vw; font-size:13px; box-shadow:0 10px 30px rgba(0,0,0,.4); }
+
+  /* Daftar koin gaya pump.fun */
+  .grid.list { display:block; background:transparent; }
+  .row { display:flex; gap:12px; padding:12px 2px; border-bottom:1px solid var(--line); cursor:pointer; align-items:center; }
+  .row:active { background:var(--card); }
+  .av { position:relative; flex:0 0 66px; width:66px; height:66px; }
+  .av .img { width:66px; height:66px; flex:0 0 66px; border-radius:14px; border:2px solid var(--dim2); padding:2px; background:var(--bg); }
+  .av .img img { border-radius:10px; }
+  .av.strong .img { border-color:var(--green); } .av.candidate .img { border-color:var(--yellow); }
+  .av .pill { position:absolute; right:-6px; bottom:-6px; background:var(--bg); border:2px solid var(--line); border-radius:999px; font-size:11px; padding:1px 6px; line-height:1.4; }
+  .rmid { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
+  .rl1 { display:flex; align-items:center; gap:7px; min-width:0; }
+  .rl1 .n { font-weight:800; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tag { flex:0 0 auto; font-size:10px; font-weight:800; letter-spacing:.04em; padding:1px 6px; border-radius:6px; border:1.5px solid; }
+  .tag.strong { color:var(--green); border-color:var(--green); } .tag.candidate { color:var(--yellow); border-color:var(--yellow); }
+  .rl2 { display:flex; align-items:center; gap:9px; color:var(--dim); font-size:13px; min-width:0; }
+  .rl2 .tk { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:90px; }
+  .rl2 .ag { color:var(--green); white-space:nowrap; }
+  .rl2 a { display:inline-flex; color:var(--text); }
+  .rl2 svg { width:15px; height:15px; fill:currentColor; }
+  .rl3 { display:flex; gap:8px; font-size:11.5px; color:var(--dim); white-space:nowrap; overflow:hidden; }
+  .rl3 b { font-weight:700; color:var(--text); }
+  .rl3 .g { color:var(--green); } .rl3 .r { color:var(--red); }
+  .rr { flex:0 0 auto; text-align:right; display:flex; flex-direction:column; gap:4px; align-items:flex-end; font-size:12px; color:var(--dim); }
+  .rr b { color:var(--text); font-weight:700; } .rr .mcv { color:#6fb7ff; font-weight:800; }
+  .bs { display:flex; gap:3px; width:64px; height:5px; }
+  .bs i { display:block; height:100%; border-radius:4px; background:var(--green); } .bs i.s { background:var(--red); }
+  .rflags { display:flex; gap:4px; flex-wrap:wrap; }
+  .rflags .flag { font-size:10px; padding:1px 6px; }
   @media (max-width:560px) { .brand small { display:none; } }
   @media (max-width:420px) { .kv { grid-template-columns:repeat(2, 1fr); } .grid { grid-template-columns:1fr; } }
 </style>
@@ -213,37 +242,49 @@ async function act(btn, fn) {
   load();
 }
 
-/* ---------- Kartu koin ---------- */
+/* ---------- Baris koin (gaya pump.fun) ---------- */
+const ICON = {
+  x: '<svg viewBox="0 0 24 24"><path d="M18.9 2H22l-7.5 8.6L23 22h-6.8l-5.3-6.9L4.8 22H1.7l8-9.2L1 2h7l4.8 6.3L18.9 2Zm-1.2 18h1.7L6.4 3.9H4.6L17.7 20Z"/></svg>',
+  web: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm6.9 6h-3a15.7 15.7 0 0 0-1.4-3.6A8 8 0 0 1 18.9 8ZM12 4c.8 1.1 1.5 2.5 1.9 4h-3.8c.4-1.5 1.1-2.9 1.9-4ZM4.3 14a8 8 0 0 1 0-4h3.4a16.5 16.5 0 0 0 0 4H4.3Zm.8 2h3a15.7 15.7 0 0 0 1.4 3.6A8 8 0 0 1 5.1 16Zm3-8h-3a8 8 0 0 1 4.4-3.6C8.9 5.5 8.4 6.7 8.1 8ZM12 20c-.8-1.1-1.5-2.5-1.9-4h3.8c-.4 1.5-1.1 2.9-1.9 4Zm2.3-6H9.7a14.7 14.7 0 0 1 0-4h4.6a14.7 14.7 0 0 1 0 4Zm.2 5.6c.6-1.1 1.1-2.3 1.4-3.6h3a8 8 0 0 1-4.4 3.6Zm1.8-5.6a16.5 16.5 0 0 0 0-4h3.4a8 8 0 0 1 0 4h-3.4Z"/></svg>',
+  tg: '<svg viewBox="0 0 24 24"><path d="M21.9 4.3 18.7 19.5c-.2 1-.9 1.3-1.7.8l-4.8-3.6-2.3 2.2c-.3.3-.5.5-1 .5l.3-4.9 8.9-8c.4-.3-.1-.5-.6-.2L6.5 13.2 1.8 11.7c-1-.3-1-1 .2-1.5L20.6 3c.9-.3 1.6.2 1.3 1.3Z"/></svg>',
+};
+function ageShort(ms) {
+  if (!ms) return '-';
+  const m = Math.floor((Date.now() - ms) / 60000);
+  if (m < 60) return Math.max(m, 1) + 'm';
+  if (m < 1440) return Math.floor(m / 60) + 'j';
+  if (m < 43200) return Math.floor(m / 1440) + 'h';
+  return Math.floor(m / 43200) + 'bln';
+}
+const tagText = { strong:'KUAT', candidate:'KANDIDAT' };
+const su = (n) => { n = Number(n) || 0; const t = (v) => String(+v.toFixed(1)); return n >= 1e9 ? t(n / 1e9) + 'B' : n >= 1e6 ? t(n / 1e6) + 'M' : n >= 1e5 ? Math.round(n / 1e3) + 'K' : n >= 1e3 ? t(n / 1e3) + 'K' : n.toFixed(0); };
 function coinCard(c) {
   const t = (c.buys_5m || 0) + (c.sells_5m || 0);
-  const buyPct = t ? Math.round((c.buys_5m / t) * 100) : 0;
-  const flags = (c.flags || '').split(',').filter((f) => flagText[f]).map((f) => `<span class="flag">${flagText[f] || esc(f)}</span>`);
+  const buyPct = t ? Math.round((c.buys_5m / t) * 100) : 50;
+  const flags = (c.flags || '').split(',').filter((f) => flagText[f]).map((f) => `<span class="flag">${flagText[f]}</span>`);
   if (c.signal_level && c.status !== c.signal_level) flags.unshift(`<span class="flag info">pernah ${label[c.signal_level]} ${hhmm(c.signal_at)}</span>`);
-  const sm = (c.smart || []);
-  const smHtml = sm.length ? `<div class="smart">${sm.map((x) => `<span class="sm ${x.holding ? '' : 'out'}">🧠 ${esc(x.username || x.wallet.slice(0, 4) + '…')}</span>`).join('')}</div>` : '';
-  return `<div class="card ${c.status === 'strong' ? 'strong' : ''} ${sm.some((x) => x.holding) ? 'hasSmart' : ''}" data-mint="${esc(c.mint)}">
-    <div class="head">
-      ${avatar(c)}
-      <div class="who">
-        <div class="sym">${esc(c.symbol) || '?'}</div>
-        <div class="nm">${esc(c.name)}</div>
-        <div class="mc">MC <b>$${usd(c.market_cap_usd)}</b> <span class="${cls(c.price_change_5m)}">${pct(c.price_change_5m)}</span></div>
-      </div>
-      <span class="badge b-${esc(c.status)}">${label[c.status] || esc(c.status)}</span>
+  const sm = (c.smart || []).filter((x) => x.holding);
+  const socials = [
+    c.twitter && `<a href="${esc(c.twitter)}" target="_blank" rel="noopener" title="X">${ICON.x}</a>`,
+    c.website && `<a href="${esc(c.website)}" target="_blank" rel="noopener" title="Website">${ICON.web}</a>`,
+    c.telegram && `<a href="${esc(c.telegram)}" target="_blank" rel="noopener" title="Telegram">${ICON.tg}</a>`,
+  ].filter(Boolean).join('');
+  const vol = c.volume_24h_usd || c.volume_1h_usd;
+  const tx = c.txns_24h || ((c.buys_1h || 0) + (c.sells_1h || 0));
+  return `<div class="row" data-mint="${esc(c.mint)}">
+    <div class="av ${esc(c.status)}">${avatar(c)}${sm.length ? `<span class="pill" title="smart money">🧠 ${sm.length}</span>` : ''}</div>
+    <div class="rmid">
+      <div class="rl1"><span class="n">${esc(c.name || c.symbol) || '?'}</span>${tagText[c.status] ? `<span class="tag ${c.status}">${tagText[c.status]}</span>` : ''}</div>
+      <div class="rl2"><span class="tk">${esc(c.symbol)}</span><span class="ag">🌱 ${ageShort(c.created_at)}</span>${socials}</div>
+      <div class="rl3"><span title="beli/jual 5 menit">🛒<b class="g">${c.buys_5m || 0}</b>/<b class="r">${c.sells_5m || 0}</b></span><span title="rata-rata per transaksi">💵<b>$${(Number(c.avg_trade_5m_usd) || 0).toFixed(0)}</b></span><span title="likuiditas">💧<b>$${su(c.liquidity_usd)}</b></span><span class="${cls(c.price_change_5m)}">${pct(c.price_change_5m)} 5m</span></div>
+      ${flags.length ? `<div class="rflags">${flags.join('')}</div>` : ''}
     </div>
-    <div>
-      <div class="mrow"><span class="g">Beli ${c.buys_5m || 0}</span><span>5 menit</span><span class="r">Jual ${c.sells_5m || 0}</span></div>
-      <div class="meter"><i style="width:${buyPct}%"></i></div>
+    <div class="rr">
+      <div>V <b>$${su(vol)}</b> MC <span class="mcv">$${su(c.market_cap_usd)}</span></div>
+      <div class="${cls(c.price_change_1h)}">${pct(c.price_change_1h)} 1j</div>
+      <div class="bs"><i style="width:${buyPct}%"></i><i class="s" style="width:${100 - buyPct}%"></i></div>
+      <div>TX <b>${su(tx)}</b></div>
     </div>
-    <div class="kv">
-      <div><span>Vol 5m</span><b>$${usd(c.volume_5m_usd)}</b></div>
-      <div><span>Rata2/trx</span><b>$${(Number(c.avg_trade_5m_usd) || 0).toFixed(0)}</b></div>
-      <div><span>Likuiditas</span><b>$${usd(c.liquidity_usd)}</b></div>
-      <div><span>Vol 1j</span><b>$${usd(c.volume_1h_usd)}</b></div>
-    </div>
-    ${smHtml}
-    ${flags.length ? `<div class="flags">${flags.join('')}</div>` : ''}
-    <div class="foot"><span>lulus ${age(c.created_at)} lalu</span><span>${c.signal_at ? 'sinyal ' + hhmm(c.signal_at) : ''}</span></div>
   </div>`;
 }
 
@@ -432,6 +473,7 @@ async function load() {
       live: '😴 Tidak ada koin yang sedang bersinyal saat ini.',
       all: '⏳ Belum ada koin lulus yang dipantau. Tunggu beberapa menit.',
     }[view];
+    $('grid').classList.add('list');
     $('grid').innerHTML = list.length ? list.map(coinCard).join('') : `<div class="empty">${emptyText}</div>`;
   } catch (err) {
     $('updated').textContent = 'gagal memuat: ' + (err && err.message || err);
@@ -440,7 +482,7 @@ async function load() {
 
 document.querySelectorAll('.tab').forEach((b) => (b.onclick = () => {
   document.querySelectorAll('.tab').forEach((x) => x.classList.remove('on'));
-  b.classList.add('on'); view = b.dataset.v; $('grid').innerHTML = ''; load();
+  b.classList.add('on'); view = b.dataset.v; $('grid').innerHTML = ''; $('grid').classList.remove('list'); load();
 }));
 
 $('grid').addEventListener('click', (e) => {
@@ -464,7 +506,7 @@ $('grid').addEventListener('click', (e) => {
       toast(`💰 Jual ${p.symbol} · untung/rugi ${money(p.pnl_usd)} (${pct(p.pnl_pct)})`);
     });
   }
-  const card = e.target.closest('.card[data-mint]');
+  const card = e.target.closest('.card[data-mint], .row[data-mint]');
   if (card) openSheet(card.dataset.mint);
 });
 

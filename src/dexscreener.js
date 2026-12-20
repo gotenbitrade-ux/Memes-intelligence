@@ -23,9 +23,21 @@ export function toSnapshot(pair) {
     priceUsd: n(pair.priceUsd),
     imageUrl: pair.info?.imageUrl || '',
     liquidityUsd: n(pair.liquidity?.usd),
+    volume24hUsd: n(pair.volume?.h24),
+    txns24h: n(pair.txns?.h24?.buys) + n(pair.txns?.h24?.sells),
+    buys24h: n(pair.txns?.h24?.buys),
+    priceChange24h: pair.priceChange?.h24 ?? null,
+    twitter: social(pair, 'twitter'),
+    telegram: social(pair, 'telegram'),
+    website: pair.info?.websites?.[0]?.url || '',
     dexId: pair.dexId || '',
     pairUrl: pair.url || '',
   };
+}
+
+function social(pair, type) {
+  const s = (pair.info?.socials || []).find((x) => (x.type || '').toLowerCase() === type);
+  return s?.url || '';
 }
 
 // Satu token bisa punya beberapa pair. Ambil yang paling ramai 1 jam terakhir.
