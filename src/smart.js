@@ -6,7 +6,8 @@
 // Cara tambah wallet: tempel link bagikan profil pump.fun (join.pump.fun/...),
 // link profil (pump.fun/profile/...), atau alamat wallet langsung.
 
-const RPC = process.env.SOLANA_RPC || 'https://api.mainnet-beta.solana.com';
+import { rpcFromEnv } from './rpc-url.js';
+const RPC = rpcFromEnv(process.env.SOLANA_RPC) || 'https://api.mainnet-beta.solana.com';
 const TOKEN_PROGRAMS = [
   'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', // SPL Token
   'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb', // Token-2022 (koin pump.fun baru)

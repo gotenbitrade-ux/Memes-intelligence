@@ -10,9 +10,10 @@
 // - Wallet baru: berapa holder teratas yang wallet-nya baru dibuat < 24 jam.
 
 // RPC gratis: kalau satu sibuk/menolak, pindah ke yang lain. SOLANA_RPC (mis. Helius gratis) dipakai duluan.
+import { rpcFromEnv } from './rpc-url.js';
 const DEFAULT_RPCS = [
-  process.env.HOLDER_RPC,
-  process.env.SOLANA_RPC,
+  rpcFromEnv(process.env.HOLDER_RPC),
+  rpcFromEnv(process.env.SOLANA_RPC),
   'https://solana-rpc.publicnode.com',
   'https://api.mainnet-beta.solana.com',
 ].filter(Boolean);
