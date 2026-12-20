@@ -8,6 +8,7 @@ import { createPaper } from './paper.js';
 import { fetchSnapshots } from './dexscreener.js';
 import { createSmart, resolveWallet } from './smart.js';
 import { outcome, summarize, maxMult } from './evaluate.js';
+import { rulesHtml } from './rules-page.js';
 
 const store = openDb(config.dbPath);
 const paper = createPaper(store.db, config.paper);
@@ -40,6 +41,10 @@ createServer(async (req, res) => {
       if (url.pathname === '/api/summary') return json(res, { ...store.summary(), version: VERSION });
       if (url.pathname === '/api/smart') return json(res, smart.list());
       if (url.pathname === '/api/paper') return json(res, { summary: paper.summary(), positions: paper.list(), pin: !!PIN });
+      if (url.pathname === '/aturan') {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+        return res.end(rulesHtml());
+      }
       if (url.pathname === '/' || url.pathname === '/index.html') {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
         return res.end(html);

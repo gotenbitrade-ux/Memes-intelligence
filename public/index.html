@@ -134,6 +134,7 @@
   .subtabs button.on { color:var(--text); border-bottom-color:var(--text); } .subtabs small { color:var(--dim2); font-size:12px; }
   .rr .pnl { font-size:16px; font-weight:800; } .rr .pp { font-size:12px; font-weight:700; padding:2px 8px; border-radius:7px; background:var(--green-d); }
   .rr .pp.down { background:var(--red-d); }
+  .rulesbtn { font-size:18px; padding:4px 6px; border:1px solid var(--line); border-radius:9px; line-height:1.2; }
   .sect { margin:22px 0 6px; }
   .sect h3 { margin:0 0 4px; font-size:15px; } .sect h3 small { color:var(--dim); font-weight:600; }
   .sect p { margin:0 0 8px; color:var(--dim2); font-size:12px; }
@@ -186,6 +187,7 @@
   <div class="bar">
     <div class="brand"><div class="mark">M</div><div>MEME INTELLIGENCE<small>Detect before trend · koin lulus ke PumpSwap</small></div></div>
     <div class="live"><span class="dot" id="dot"></span><span id="updated">memuat…</span></div>
+    <a class="rulesbtn" href="/aturan" title="Aturan detektor">📖</a>
   </div>
 </div>
 
@@ -220,7 +222,6 @@ try { pin = localStorage.getItem('paperPin') || ''; } catch {}
 const $ = (id) => document.getElementById(id);
 const label = { strong:'KUAT', candidate:'KANDIDAT', watching:'DIPANTAU', expired:'SELESAI' };
 const flagText = { sell:'📉 jual menang', dump:'⚠️ harga turun', trend1h:'🔥 tren 1 jam', fresh:'⏳ baru lulus, tunggu', late:'🚀 sudah terbang' };
-const RULES = 'Koin bertanda bot (transaksi receh) atau likuiditas < $10K disembunyikan. Pantauan: koin baru lulus + koin trending PumpSwap (GeckoTerminal). Sinyal dinilai tiap menit dari 5 menit terakhir: beli ≥ 55%, rata-rata ≥ $25/trx, likuiditas ≥ $10K, harga tidak turun > 3%, koin sudah lulus ≥ 15 menit, harga 5 menit belum naik > 40%. Kandidat ≥ 30 beli & vol ≥ $3K · Kuat ≥ 80 beli & vol ≥ $10K. 🔥 Tren 1 jam: ≥ 400 beli & vol ≥ $40K sejam, beli ≥ 55%, harga 1 jam naik.';
 
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 const usd = (n) => { n = Number(n) || 0; const a = Math.abs(n); return a >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : a >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : n.toFixed(0); };
@@ -606,7 +607,7 @@ async function load() {
     }
     if (view === 'smart') return await loadSmart();
     $('port').innerHTML = '';
-    $('rules').textContent = RULES;
+    $('rules').textContent = '';
     if (view === 'signals') {
       const [sum, d] = await Promise.all([fetch('/api/summary').then((r) => r.json()), fetch('/api/signals').then((r) => r.json())]);
       header(sum);

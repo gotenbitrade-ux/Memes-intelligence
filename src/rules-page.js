@@ -1,0 +1,91 @@
+// Halaman ATURAN DETEKTOR: acuan semua syarat yang dipakai mesin.
+// Angka diambil langsung dari config.js, jadi halaman ini selalu sama dengan yang benar-benar dipakai.
+// Setiap kali aturan diubah, tambahkan satu baris di CHANGELOG supaya evaluasi bisa dilacak.
+import { config as c } from './config.js';
+
+export const CHANGELOG = [
+  ['2026-12-20', 'Saringan pump & dump: koin harus sudah lulus ≥ 15 menit, dan harga 5 menit belum naik > 40% saat sinyal. Alasan: Z3R0C00L dapat sinyal KUAT di umur 6 menit (+52% dalam 5 menit) lalu anjlok.'],
+  ['2026-12-20', 'Catatan & evaluasi sinyal: tiap sinyal dicatat cirinya dan diikuti hasilnya. Sinyal gagal/kedaluwarsa tidak dihapus, dipindah ke blok "tidak berlaku lagi". Evaluasi harian otomatis tiap 08.47 WIB (hanya usulan).'],
+  ['2026-12-20', 'Koin lama (lulus > 24 jam) tidak dipantau dan tidak ditampilkan, walau trending. Umur dicek dari jam pool PumpSwap dibuat.'],
+  ['2026-12-20', 'Hanya koin pump.fun (alamat berakhiran "pump"). Saham tokenisasi (xStock, mis. NVDAx) dan launchpad lain dibuang.'],
+  ['2026-12-20', 'Penemu koin trending lewat GeckoTerminal (koin PumpSwap teramai yang lulus < 24 jam).'],
+  ['2026-12-20', 'Jalur 🔥 Tren 1 jam ditambahkan. Syarat harga 5 menit dilonggarkan: boleh turun sampai 3% (dulu wajib naik).'],
+  ['2026-12-20', 'Tombol "Ini bot": koin yang ditandai pemilik dikeluarkan permanen dari pantauan.'],
+];
+
+const usd = (n) => '$' + (n >= 1000 ? (n / 1000).toLocaleString('id-ID') + 'K' : n);
+const pct = (x) => Math.round(x * 100) + '%';
+
+export function rulesHtml() {
+  const sections = [
+    ['1. Koin yang dipantau', [
+      'Hanya koin <b>pump.fun yang sudah lulus</b> dari bonding curve ke PumpSwap. Koin yang baru lahir di pump.fun tidak dipantau (terlalu banyak yang palsu).',
+      'Alamat koin harus berakhiran <b>"pump"</b>. Saham tokenisasi (xStock) dan koin dari launchpad lain dibuang.',
+      `Koin dipantau selama <b>${c.keepWatchingMs / 3600e3} jam sejak lulus</b>. Lebih dari itu dianggap koin lama: tidak dipantau dan tidak ditampilkan.`,
+      'Koin yang ditandai <b>"Ini bot"</b> oleh pemilik web dikeluarkan permanen.',
+    ]],
+    ['2. Sumber data (semua gratis)', [
+      '<b>PumpPortal</b> (websocket): kabar koin yang baru lulus.',
+      `<b>GeckoTerminal</b>: tiap ${c.discover.everyMs / 60000} menit, daftar koin PumpSwap teramai/trending untuk menangkap koin lulus yang terlewat.`,
+      `<b>DexScreener</b>: tiap ${c.pollMs / 1000} detik, aktivitas tiap koin (transaksi, volume, harga, likuiditas, market cap). Data 5 menit dan 1 jam terakhir.`,
+      `<b>RPC Solana</b>: tiap ${c.smartScanMs / 60000} menit, isi wallet smart money pilihan pemilik.`,
+      'Batasan: DexScreener memberi jumlah transaksi, bukan wallet unik; data telat ±1–2 menit.',
+    ]],
+    ['3. Syarat wajib sebelum ada sinyal (saringan anti-palsu)', [
+      `Transaksi beli ≥ <b>${pct(c.minBuyRatio)}</b> dari total transaksi 5 menit.`,
+      `Rata-rata per transaksi ≥ <b>$${c.minAvgTradeUsd}</b>. Di bawah itu, dengan ≥ 20 transaksi, dianggap bot (transaksi receh).`,
+      `Likuiditas pool ≥ <b>${usd(c.minLiquidityUsd)}</b>.`,
+      `Harga 5 menit tidak turun lebih dari <b>${Math.abs(c.minPriceChange5m)}%</b>.`,
+      `Koin sudah lulus ≥ <b>${c.minAgeMinForSignal} menit</b> (koin yang baru lulus sering dipompa bot lalu dibuang).`,
+      `Harga 5 menit belum naik lebih dari <b>${c.maxPc5mForSignal}%</b> (sudah terbang = masuk telat).`,
+    ]],
+    ['4. Tingkat sinyal', [
+      `🟡 <b>KANDIDAT</b>: lolos saringan, ≥ <b>${c.candidate.buys5m} beli</b> dan volume ≥ <b>${usd(c.candidate.volume5mUsd)}</b> dalam 5 menit.`,
+      `🟢 <b>KUAT</b>: lolos saringan, ≥ <b>${c.strong.buys5m} beli</b> dan volume ≥ <b>${usd(c.strong.volume5mUsd)}</b> dalam 5 menit.`,
+      `🔥 <b>Tren 1 jam</b> (minimal KANDIDAT): ≥ <b>${c.momentum1h.buys1h} beli</b> dan volume ≥ <b>${usd(c.momentum1h.volume1hUsd)}</b> dalam 1 jam, beli ≥ ${pct(c.momentum1h.minBuyRatio)}, rata-rata ≥ $${c.minAvgTradeUsd}/trx, harga 1 jam naik, 5 menit terakhir tidak sedang dibuang, dan lolos saringan umur & "sudah terbang".`,
+      'Sinyal dinilai ulang tiap menit. Sinyal <b>pertama</b> dicatat (jam dan market cap) dan tidak hilang walau statusnya turun.',
+    ]],
+    ['5. Tanda waspada di daftar koin', [
+      '🤖 <b>bot</b>: transaksi banyak tapi receh. Koin ini disembunyikan.',
+      `💧 <b>likuiditas tipis</b>: likuiditas < ${usd(c.minLiquidityUsd)}. Koin ini disembunyikan.`,
+      '📉 <b>jual menang</b>: transaksi jual lebih banyak dari beli dalam 5 menit.',
+      `⚠️ <b>harga turun</b>: harga 5 menit turun ≥ ${Math.abs(c.dumpPct)}%.`,
+      `⏳ <b>baru lulus, tunggu</b>: umur < ${c.minAgeMinForSignal} menit. 🚀 <b>sudah terbang</b>: harga 5 menit > +${c.maxPc5mForSignal}%.`,
+    ]],
+    ['6. Evaluasi sinyal', [
+      'Tiap sinyal dicatat cirinya saat muncul (umur koin, MC, likuiditas, rata-rata transaksi, porsi beli, kenaikan 5 menit & 1 jam), lalu hasilnya diikuti: naik tertinggi, turun terdalam, terakhir.',
+      '🟢 <b>Berhasil</b> = naik ≥ 30% dari MC sinyal sebelum turun 30%. 🔴 <b>Gagal</b> = turun 30% duluan. ⚪ Belum jelas = belum menyentuh keduanya.',
+      'Sinyal yang gagal, lewat 24 jam, atau ditandai bot <b>tidak dihapus</b>: pindah ke blok "Sinyal tidak berlaku lagi" untuk bahan evaluasi.',
+      'Hasil paper trade pemilik ikut dibandingkan: ciri koin yang untung vs rugi.',
+      'Evaluasi harian otomatis tiap 08.47 WIB mengirim laporan + usulan angka patokan. Perubahan aturan tetap diputuskan pemilik.',
+    ]],
+    ['7. Paper trade', [
+      `Modal virtual awal $${c.paper.startBalanceUsd.toLocaleString('id-ID')}. Biaya + slippage ${c.paper.costPct}% tiap beli dan tiap jual. Harga diambil dari DexScreener saat tombol ditekan.`,
+      'Beli koin yang sama berkali-kali digabung jadi satu posisi dengan harga rata-rata.',
+      'Reset saldo tidak menghapus riwayat: posisi terbuka diarsipkan.',
+    ]],
+  ];
+  const log = CHANGELOG.map(([d, t]) => `<li><span>${d}</span>${t}</li>`).join('');
+  return `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e0f11"><title>Aturan detektor · MEME INTELLIGENCE</title>
+<style>
+  body { margin:0; background:#0e0f11; color:#f1f3f5; font:15px/1.6 Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; }
+  .top { position:sticky; top:0; background:rgba(14,15,17,.95); border-bottom:1px solid #262a31; padding:12px 16px; display:flex; align-items:center; gap:12px; }
+  .top a { color:#f1f3f5; text-decoration:none; font-size:26px; line-height:1; }
+  .top b { font-size:16px; }
+  main { max-width:760px; margin:0 auto; padding:16px 16px 60px; }
+  .intro { color:#8b93a1; font-size:13px; }
+  section { background:#16181c; border:1px solid #262a31; border-radius:14px; padding:14px 16px; margin:12px 0; }
+  h2 { font-size:16px; margin:0 0 6px; }
+  ul { margin:0; padding-left:18px; } li { margin:6px 0; }
+  b { color:#5cf29a; font-weight:700; }
+  .log li { list-style:none; margin-left:-18px; padding:8px 0; border-bottom:1px solid #262a31; }
+  .log li span { display:block; color:#8b93a1; font-size:12px; }
+</style></head><body>
+<div class="top"><a href="/" aria-label="kembali">‹</a><b>📖 Aturan detektor</b></div>
+<main>
+  <p class="intro">Acuan semua syarat yang dipakai mesin detektor MEME INTELLIGENCE. Angka di halaman ini diambil langsung dari pengaturan mesin, jadi selalu sama dengan yang sedang dipakai. Pakai halaman ini saat mengevaluasi sinyal yang gagal.</p>
+  ${sections.map(([h, items]) => `<section><h2>${h}</h2><ul>${items.map((i) => `<li>${i}</li>`).join('')}</ul></section>`).join('')}
+  <section class="log"><h2>📝 Riwayat perubahan aturan</h2><ul>${log}</ul></section>
+</main></body></html>`;
+}
