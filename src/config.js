@@ -5,6 +5,10 @@ export const config = {
   // Alamat websocket PumpPortal (data gratis)
   wsUrl: process.env.PUMPPORTAL_WS || 'wss://pumpportal.fun/api/data',
 
+  // Wajib untuk subscribeTokenTrade: API key PumpPortal dengan wallet berisi minimal 0.02 SOL.
+  // Biaya: 0.01 SOL per 10.000 pesan yang diterima.
+  apiKey: process.env.PUMPPORTAL_API_KEY || '',
+
   // Lokasi database SQLite
   dbPath: process.env.DB_PATH || './data/meme.db',
 

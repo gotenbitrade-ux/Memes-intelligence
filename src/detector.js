@@ -11,6 +11,8 @@ let ws = null;
 let reconnectDelay = 1000;
 let counters = { newTokens: 0, trades: 0 };
 const debugSeen = {};
+let totalMessages = 0; // untuk perkiraan biaya PumpPortal (0.01 SOL / 10.000 pesan)
+const startedAt = Date.now();
 
 function log(...args) {
   console.log(new Date().toISOString(), ...args);
@@ -31,9 +33,12 @@ function unsubscribe(mints) {
 }
 
 function connect() {
-  log('connecting', config.wsUrl);
+  const url = config.apiKey
+    ? `${config.wsUrl}${config.wsUrl.includes('?') ? '&' : '?'}api-key=${encodeURIComponent(config.apiKey)}`
+    : config.wsUrl;
+  log('connecting', config.wsUrl, config.apiKey ? '(with API key)' : '(NO API key: trade data will not arrive)');
   // Cukup SATU koneksi untuk semuanya. Banyak koneksi bisa diblokir.
-  ws = new WebSocket(config.wsUrl);
+  ws = new WebSocket(url);
 
   ws.addEventListener('open', () => {
     log('connected');
@@ -52,6 +57,7 @@ function connect() {
       return;
     }
     // Diagnosa: catat beberapa contoh pesan per jenis, supaya kelihatan bentuk data aslinya
+    totalMessages++;
     const kind = ev?.txType || (ev?.mint ? 'mint-no-txType' : 'other');
     debugSeen[kind] = (debugSeen[kind] || 0) + 1;
     if (debugSeen[kind] <= 3) log('sample', kind, JSON.stringify(ev).slice(0, 400));
@@ -103,6 +109,11 @@ setInterval(() => {
 
   store.saveStat(counters.newTokens, counters.trades, tracker.coins.size);
   log(`tick: new=${counters.newTokens} trades=${counters.trades} watching=${tracker.coins.size} seen=${JSON.stringify(debugSeen)}`);
+  const hours = (Date.now() - startedAt) / 3.6e6;
+  if (hours > 0.05) {
+    const perDay = (totalMessages / hours) * 24;
+    log(`cost: msgs=${totalMessages} ~${Math.round(perDay)}/day ~${(perDay / 10000 * 0.01).toFixed(3)} SOL/day`);
+  }
   counters = { newTokens: 0, trades: 0 };
 }, config.tickMs);
 
