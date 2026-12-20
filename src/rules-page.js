@@ -4,6 +4,7 @@
 import { config as c } from './config.js';
 
 export const CHANGELOG = [
+  ['2026-12-20', 'Saringan "baru lulus lalu dibuang": sinyal hanya kalau MC ≥ $60K dan likuiditas ≥ $20K, dan koin sudah lulus ≥ 30 menit (dari 15). Label LEMAH tidak lagi tampil sebagai sinyal. Alasan: ZENITH, WORK, Z3R0, SOU, Vivarium bersinyal di MC ±$28–40K & likuiditas ±$10K lalu anjlok, padahal holdernya terlihat sehat; paper trade yang untung rata-rata MC > $800K & likuiditas > $70K.'],
   ['2026-12-20', 'Batas dev holdings dinaikkan dari 5% ke 8%. Alasan (pemilik): di meme coin orang membeli dalam jumlah supply, 1–2% per wallet itu lumrah; dev ≤ 5% masih wajar untuk distribusi/airdrop. Skor: dev ≤ 5% tetap dapat poin.'],
   ['2026-12-20', 'Label KUAT / SEDANG / LEMAH dari skor di belakang layar (porsi beli, rata-rata transaksi, likuiditas, volume, holder). Hanya KUAT yang dikirim ke Telegram. Alasan: sinyal sedikit tapi konsisten (target ±2 per hari).'],
   ['2026-12-20', 'Cek holder gratis (RPC Solana) sebelum sinyal: top 10 holder, holder terbesar, dev holdings, bundle (beli di blok sama), wallet diisi dari sumber yang sama (versi gratis bubble map), dan wallet baru. Alasan: banyak sinyal di-rug (MC jatuh ke ±$1K).'],
@@ -41,6 +42,7 @@ export function rulesHtml() {
       `Harga 5 menit tidak turun lebih dari <b>${Math.abs(c.minPriceChange5m)}%</b>.`,
       `Koin sudah lulus ≥ <b>${c.minAgeMinForSignal} menit</b> (koin yang baru lulus sering dipompa bot lalu dibuang).`,
       `Harga 5 menit belum naik lebih dari <b>${c.maxPc5mForSignal}%</b> (sudah terbang = masuk telat).`,
+      `Market cap ≥ <b>${usd(c.minMcapForSignal)}</b> dan likuiditas ≥ <b>${usd(c.minLiquidityForSignal)}</b> (koin yang baru lulus di ±$30K dan langsung dipompa sering langsung dibuang).`,
     ]],
     ['3b. Cek holder sebelum sinyal (gratis, RPC Solana)', [
       'Dicek hanya untuk koin yang sudah lolos syarat di atas. Selama belum dicek, koin ditandai 🔎 dan <b>belum diberi sinyal</b>. Hasil cek berlaku ' + (c.holders.recheckMs / 60000) + ' menit.',
@@ -64,7 +66,7 @@ export function rulesHtml() {
       'Koin yang lolos semua syarat di atas diberi skor di belakang layar (angka skornya tidak ditampilkan, supaya tidak memancing judi). Yang tampil hanya labelnya.',
       'Poin: porsi beli 5 menit (maks 20), rata-rata per transaksi (maks 10), likuiditas (maks 10), volume level KUAT (+10), tren 1 jam (+5), sebaran 10 holder teratas (maks 15), tanpa bundle/sumber SOL sama (maks 10), dev sudah lepas (0% = 5, ≤ 5% = 3), holder bukan wallet baru (+5). Harga 5 menit sudah naik > 25%: −10.',
       '🟢 <b>KUAT</b> = skor ≥ 70. 🟡 <b>SEDANG</b> = 45–69. ⚪ <b>LEMAH</b> = di bawah 45. Koin yang holdernya belum bisa dicek paling tinggi SEDANG.',
-      '📲 Hanya sinyal <b>KUAT</b> yang dikirim ke Telegram, sekali per koin.',
+      '📲 Hanya sinyal <b>KUAT</b> yang dikirim ke Telegram, sekali per koin. Label <b>LEMAH</b> tidak ditampilkan sebagai sinyal (masuk blok "tidak berlaku lagi" untuk evaluasi).',
     ]],
     ['5. Tanda waspada di daftar koin', [
       '🤖 <b>bot</b>: transaksi banyak tapi receh. Koin ini disembunyikan.',

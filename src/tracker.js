@@ -127,10 +127,13 @@ export function createTracker(cfg) {
     const ageMin = (now - c.graduatedAt) / 60000;
     const tooFresh = cfg.minAgeMinForSignal != null && ageMin < cfg.minAgeMinForSignal;
     const tooLate = cfg.maxPc5mForSignal != null && s.priceChange5m != null && s.priceChange5m > cfg.maxPc5mForSignal;
+    const tooSmall = (cfg.minMcapForSignal && (s.marketCapUsd || 0) < cfg.minMcapForSignal) ||
+      (cfg.minLiquidityForSignal && (s.liquidityUsd || 0) < cfg.minLiquidityForSignal);
+    if (tooSmall) c.flags.push('small');
     if (tooFresh) c.flags.push('fresh');
     if (tooLate) c.flags.push('late');
     const minPc = cfg.minPriceChange5m ?? 0;
-    const clean = !bot && !tooFresh && !tooLate && buyRatio >= cfg.minBuyRatio && s.liquidityUsd >= cfg.minLiquidityUsd &&
+    const clean = !bot && !tooFresh && !tooLate && !tooSmall && buyRatio >= cfg.minBuyRatio && s.liquidityUsd >= cfg.minLiquidityUsd &&
       (s.priceChange5m == null || s.priceChange5m >= minPc);
 
     let level = 'watching';
@@ -144,7 +147,7 @@ export function createTracker(cfg) {
       const t1 = (s.buys1h || 0) + (s.sells1h || 0);
       const ratio1 = t1 ? s.buys1h / t1 : 0;
       const avg1 = t1 ? (s.volume1hUsd || 0) / t1 : 0;
-      const trend = !bot && !tooFresh && !tooLate && s.buys1h >= m1.buys1h && s.volume1hUsd >= m1.volume1hUsd && ratio1 >= m1.minBuyRatio &&
+      const trend = !bot && !tooFresh && !tooLate && !tooSmall && s.buys1h >= m1.buys1h && s.volume1hUsd >= m1.volume1hUsd && ratio1 >= m1.minBuyRatio &&
         avg1 >= cfg.minAvgTradeUsd && s.liquidityUsd >= cfg.minLiquidityUsd &&
         s.priceChange1h != null && s.priceChange1h > 0 &&
         !(s.priceChange5m != null && s.priceChange5m <= cfg.dumpPct) && s.sells5m <= s.buys5m;

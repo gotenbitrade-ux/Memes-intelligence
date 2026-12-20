@@ -55,7 +55,7 @@ test('cek holder: pool tidak dihitung, bundle & cluster terdeteksi', async () =>
 });
 
 test('sinyal ditahan sampai holder dicek, lalu dibatalkan kalau holder jelek', () => {
-  const t = createTracker({ ...config, minAgeMinForSignal: 0 });
+  const t = createTracker({ ...config, minAgeMinForSignal: 0, minMcapForSignal: 0, minLiquidityForSignal: 0 });
   const snap = { buys5m: 120, sells5m: 30, volume5mUsd: 15000, liquidityUsd: 30000, priceChange5m: 5, marketCapUsd: 80000 };
   t.onMigration({ mint: 'Hpump' }, 0);
   t.onSnapshot('Hpump', snap, 1);
@@ -73,7 +73,7 @@ test('sinyal ditahan sampai holder dicek, lalu dibatalkan kalau holder jelek', (
 });
 
 test('holder gagal dicek (mode longgar) = sinyal jalan dengan tanda peringatan', () => {
-  const t = createTracker({ ...config, minAgeMinForSignal: 0 });
+  const t = createTracker({ ...config, minAgeMinForSignal: 0, minMcapForSignal: 0, minLiquidityForSignal: 0 });
   const snap = { buys5m: 120, sells5m: 30, volume5mUsd: 15000, liquidityUsd: 30000, priceChange5m: 5, marketCapUsd: 80000 };
   t.onMigration({ mint: 'Upump' }, 0);
   const c = t.coins.get('Upump');

@@ -113,6 +113,7 @@ function signalsView() {
     const tracked = r.created_at && now - r.created_at < config.keepWatchingMs && r.coin_status !== 'expired';
     let reason = '';
     if (r.is_blocked) reason = 'ditandai bot';
+    else if (r.best_tier === 'lemah') reason = 'label LEMAH (bukan sinyal)';
     else if (o === 'loss') reason = "anjlok ≥ 30% dari MC sinyal";
     else if (!tracked) reason = 'lewat 24 jam';
     return { ...r, outcome: o, mult: maxMult(r), invalid: !!reason, reason, paper: paperByMint.get(r.mint) || null };
