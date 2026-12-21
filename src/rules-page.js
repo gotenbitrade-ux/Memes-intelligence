@@ -4,6 +4,7 @@
 import { config as c } from './config.js';
 
 export const CHANGELOG = [
+  ['2026-12-21', 'Gerbang pool resmi + skor versi 3 (bedah brrrrrr: KUAT di MC $65K, 13 menit kemudian pembuat pool mencabut seluruh likuiditas ±491 SOL dalam satu transaksi). (1) Pool wajib dibuat otoritas pump.fun; pool buatan sendiri atau yang tidak terbaca tidak pernah dapat sinyal. (2) Data holder yang tidak terbaca tidak lagi dapat poin, dan maksimal SEDANG. (3) KUAT hanya kalau detektor dan Haiku sama-sama KUAT; Haiku bisa menurunkan label. (4) Likuiditas < $100 dicatat sebagai rug dan selalu dihitung gagal. (5) Tanda 👥 untuk wallet yang muncul di dua koin rug. Catatan: SATOSHI yang dulu dipakai menguji skor versi 2 ternyata rug dengan pola yang sama.'],
   ['2026-12-21', 'Paper trade milik Haiku (dompet virtual $1.000 terpisah dari punya pemilik): masuk otomatis saat Haiku memberi KUAT ($100) atau SEDANG ($50); keluar saat untung ≥ +50%, rugi ≤ −30%, atau 24 jam. Penilaian KUAT dari Haiku dikirim ke Telegram (pesan terpisah dari sinyal KUAT detektor). Hasilnya ikut dibaca di evaluasi harian Haiku.'],
   ['2026-12-21', 'Juri AI Claude Haiku 5.5 (halaman 📚 Learning Center): tiap koin bersinyal dinilai sekali (KUAT/SEDANG/LEMAH/DITOLAK + alasan). Label detektor & Telegram TIDAK berubah; penilaian Haiku dicatat terpisah untuk dibandingkan. Haiku tidak bisa menaikkan koin LEMAH versi detektor jadi KUAT. Evaluasi harian Haiku mulai 09.00 WIB; pelajaran baru hanya dipakai setelah disetujui pemilik.'],
   ['2026-12-21', 'Skor versi 2 (bedah FROGBOY: tag LEMAH di MC $97K, skor 26, lalu naik 5x ke $490K). Harga 5 menit naik tidak lagi dihukum: harga naik + volume 5 menit lebih kencang dari rata-rata 1 jam = +20; harga 5 menit turun = −20 dan tidak boleh KUAT. Top 10 holder dinilai bertahap (< 15% = 15, < 20% = 12, < 25% = 8, < 30% = 3), tidak patah di 22%. Porsi beli dinilai 52–65% (dulu 55–75%). Likuiditas cukup 5 poin (≥ $20K). Alasan: label SEDANG lama hanya 1 dari 5 berhasil (maks 1,38x), sedangkan 9 dari 10 label LEMAH sempat naik ≥ 1,39x. Diuji ulang ke 10 sinyal tercatat: FROGBOY & SATOSHI jadi KUAT, SI & NISEAI (gagal) jadi LEMAH. Sampel masih kecil, dievaluasi lagi tiap hari.'],
@@ -50,6 +51,12 @@ export function rulesHtml() {
       `Harga 5 menit belum naik lebih dari <b>${c.maxPc5mForSignal}%</b> (sudah terbang = masuk telat).`,
       `Market cap ≥ <b>${usd(c.minMcapForSignal)}</b> dan likuiditas ≥ <b>${usd(c.minLiquidityForSignal)}</b> (koin yang baru lulus di ±$30K dan langsung dipompa sering langsung dibuang).`,
     ]],
+    ['3a. Gerbang pool resmi (wajib, tidak bisa ditutup skor)', [
+      'Pool harus <b>dibuat oleh pump.fun</b> saat koin lulus. LP pool resmi dibakar, jadi likuiditasnya tidak bisa dicabut.',
+      'Alamat berakhiran "pump" <b>bukan bukti</b> koin asli: siapa pun bisa membuat alamat dan pool seperti itu.',
+      'Pool buatan sendiri, pool terbalik, atau pool yang tidak terbaca: <b>tidak pernah dapat sinyal</b>.',
+      'Gerbang ini hanya mencegah likuiditas dicabut. Koin resmi tetap bisa anjlok karena holder besar menjual.',
+    ]],
     ['3b. Cek holder sebelum sinyal (gratis, RPC Solana)', [
       'Dicek hanya untuk koin yang sudah lolos syarat di atas. Selama belum dicek, koin ditandai 🔎 dan <b>belum diberi sinyal</b>. Hasil cek berlaku ' + (c.holders.recheckMs / 60000) + ' menit.',
       `10 holder teratas (tanpa pool PumpSwap) pegang ≤ <b>${c.holders.maxTop10Pct}%</b> supply, tapi tidak kurang dari <b>${c.holders.minTop10Pct}%</b> (terlalu kecil = supply/holder tidak wajar).`,
@@ -58,7 +65,7 @@ export function rulesHtml() {
       `<b>Bundle</b>: kurang dari ${c.holders.maxBundle} holder teratas yang pertama kali beli di blok yang sama.`,
       `<b>Sumber SOL sama</b> (versi gratis bubble map): kurang dari ${c.holders.maxCluster} holder teratas yang diisi dari wallet yang sama.`,
       `<b>Wallet baru</b>: kurang dari ${c.holders.maxFreshWallets} dari 10 holder teratas yang wallet-nya baru (< 24 jam).`,
-      c.holders.strict ? 'Mode <b>ketat</b>: koin yang gagal dicek tidak diberi sinyal.' : 'Mode <b>longgar</b> (belum ada RPC sendiri): kalau cek gagal 2x karena RPC publik menolak, sinyal tetap muncul dengan tanda ⚠️ holder belum dicek.',
+      c.holders.strict ? 'Mode <b>ketat</b>: koin yang gagal dicek tidak diberi sinyal.' : 'Mode <b>longgar</b> (belum ada RPC sendiri): kalau cek gagal 2x karena RPC publik menolak, sinyal tetap muncul (asal pool-nya sudah terbukti resmi) dengan tanda ⚠️ holder belum dicek.',
       'Batasan: wallet yang sangat ramai (> 1.000 transaksi) tidak bisa dilacak sumbernya; RPC publik kadang sibuk sehingga cek tertunda.',
     ]],
     ['4. Tingkat sinyal', [
@@ -70,8 +77,9 @@ export function rulesHtml() {
     ]],
     ['4b. Label KUAT / SEDANG / LEMAH', [
       'Koin yang lolos semua syarat di atas diberi skor di belakang layar (angka skornya tidak ditampilkan, supaya tidak memancing judi). Yang tampil hanya labelnya.',
-      'Poin (versi 2): porsi beli 5 menit 52–65% (maks 15), rata-rata per transaksi $25–75 (maks 10), likuiditas ≥ $20K (+5), volume level KUAT (+10), tren 1 jam (+5). <b>Momentum</b>: harga 5 menit naik ≥ 5% dan volume 5 menit ≥ 1,2× rata-rata per 5 menit dalam 1 jam = +20; harga naik saja = +10; datar = +3; harga 5 menit turun = −20 dan tidak boleh KUAT. Holder: top 10 < 15% = 15, < 20% = 12, < 25% = 8, < 30% = 3; tanpa bundle/sumber SOL sama (maks 10); dev sudah lepas (0% = 5, ≤ 5% = 3); holder bukan wallet baru (+5).',
-      '🟢 <b>KUAT</b> = skor ≥ 70. 🟡 <b>SEDANG</b> = 45–69. ⚪ <b>LEMAH</b> = di bawah 45. Koin yang holdernya belum bisa dicek paling tinggi SEDANG.',
+      'Poin (versi 3): porsi beli 5 menit 52–65% (maks 15), rata-rata per transaksi $25–75 (maks 10), likuiditas ≥ $20K (+5), volume level KUAT (+10), tren 1 jam (+5). <b>Momentum</b>: harga 5 menit naik ≥ 5% dan volume 5 menit ≥ 1,2× rata-rata per 5 menit dalam 1 jam = +20; harga naik saja = +10; datar = +3; harga 5 menit turun = −20 dan tidak boleh KUAT. Holder: top 10 < 15% = 15, < 20% = 12, < 25% = 8, < 30% = 3; tanpa bundle/sumber SOL sama (maks 10); dev sudah lepas (0% = 5, ≤ 5% = 3); holder bukan wallet baru (+5).',
+      '🟢 <b>KUAT</b> = skor ≥ 70. 🟡 <b>SEDANG</b> = 45–69. ⚪ <b>LEMAH</b> = di bawah 45. Koin yang holdernya belum bisa dicek paling tinggi SEDANG. Begitu juga koin yang sumber dana holdernya kurang dari separuh terbaca.',
+      '🤖 <b>KUAT wajib disetujui Haiku</b>. Label akhir = yang lebih rendah antara detektor dan Haiku. Selama Haiku belum menilai (atau sedang gagal/kehabisan batas harian), label maksimal SEDANG.',
       '📲 Hanya sinyal <b>KUAT</b> yang dikirim ke Telegram, sekali per koin. Label <b>LEMAH</b> tidak ditampilkan sebagai sinyal (masuk blok "tidak berlaku lagi" untuk evaluasi).',
     ]],
     ['4c. Halaman 💎 Dibeli smart money', [
@@ -90,7 +98,7 @@ export function rulesHtml() {
     ]],
     ['6. Evaluasi sinyal', [
       'Tiap sinyal dicatat cirinya saat muncul (umur koin, MC, likuiditas, rata-rata transaksi, porsi beli, kenaikan 5 menit & 1 jam), lalu hasilnya diikuti: naik tertinggi, turun terdalam, terakhir.',
-      '🟢 <b>Berhasil</b> = naik ≥ 30% dari MC sinyal sebelum turun 30%. 🔴 <b>Gagal</b> = turun 30% duluan. ⚪ Belum jelas = belum menyentuh keduanya.',
+      '🟢 <b>Berhasil</b> = naik ≥ 30% dari MC sinyal sebelum turun 30%. 🔴 <b>Gagal</b> = turun 30% duluan. ⚪ Belum jelas = belum menyentuh keduanya. 🪤 <b>Rug</b> (likuiditas dicabut) selalu dihitung gagal.',
       'Sinyal yang gagal, lewat 24 jam, atau ditandai bot <b>tidak dihapus</b>: pindah ke blok "Sinyal tidak berlaku lagi" untuk bahan evaluasi.',
       'Hasil paper trade pemilik ikut dibandingkan: ciri koin yang untung vs rugi.',
       'Evaluasi harian otomatis tiap 08.47 WIB mengirim laporan + usulan angka patokan. Perubahan aturan tetap diputuskan pemilik.',

@@ -3,12 +3,21 @@
 
 const BASE = 'https://api.dexscreener.com/tokens/v1/solana/';
 const BATCH = 30;
+export const RUG_LIQUIDITY_USD = 100;
 
 // Ubah satu "pair" DexScreener jadi foto ringkas.
 export function toSnapshot(pair) {
   if (!pair) return null;
   const n = (v) => (v == null || Number.isNaN(Number(v)) ? 0 : Number(v));
+  // Likuiditas dicabut (rug): harga & MC dari DexScreener masih menampilkan angka transaksi terakhir,
+  // padahal token tidak bisa dijual. Nilainya dianggap nol supaya evaluasi & paper trade jujur.
+  // Pool resmi tidak bisa sampai serendah ini (LP-nya dibakar). Data likuiditas yang KOSONG bukan rug.
+  const liq = pair.liquidity?.usd;
+  const rugged = liq != null && Number(liq) < RUG_LIQUIDITY_USD && pair.dexId === 'pumpswap';
+  const mcap = n(pair.marketCap ?? pair.fdv);
+  const worth = rugged ? Math.min(1, 1 / Math.max(mcap, 1)) : 1;
   return {
+    rugged,
     name: pair.baseToken?.name || '',
     symbol: pair.baseToken?.symbol || '',
     buys5m: n(pair.txns?.m5?.buys),
@@ -19,8 +28,8 @@ export function toSnapshot(pair) {
     volume1hUsd: n(pair.volume?.h1),
     priceChange5m: pair.priceChange?.m5 ?? null,
     priceChange1h: pair.priceChange?.h1 ?? null,
-    marketCapUsd: n(pair.marketCap ?? pair.fdv),
-    priceUsd: n(pair.priceUsd),
+    marketCapUsd: mcap * worth,
+    priceUsd: n(pair.priceUsd) * worth,
     imageUrl: pair.info?.imageUrl || '',
     liquidityUsd: n(pair.liquidity?.usd),
     volume24hUsd: n(pair.volume?.h24),

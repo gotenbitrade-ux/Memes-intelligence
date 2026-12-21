@@ -104,7 +104,7 @@ export function openDb(path) {
   const expireStmt = db.prepare("UPDATE coins SET status = 'expired' WHERE mint = ?");
 
   const sigCols = new Set(db.prepare("SELECT name FROM pragma_table_info('signal_log')").all().map((r) => r.name));
-  for (const [n, t] of [['top10_pct', 'REAL'], ['max_holder_pct', 'REAL'], ['dev_pct', 'REAL'], ['bundle_size', 'INTEGER'], ['cluster_size', 'INTEGER'], ['fresh_wallets', 'INTEGER'], ['tier', 'TEXT'], ['best_tier', 'TEXT'], ['score', 'REAL']]) {
+  for (const [n, t] of [['top10_pct', 'REAL'], ['max_holder_pct', 'REAL'], ['dev_pct', 'REAL'], ['bundle_size', 'INTEGER'], ['cluster_size', 'INTEGER'], ['fresh_wallets', 'INTEGER'], ['tier', 'TEXT'], ['best_tier', 'TEXT'], ['score', 'REAL'], ['rugged_at', 'INTEGER']]) {
     if (!sigCols.has(n)) db.exec(`ALTER TABLE signal_log ADD COLUMN ${n} ${t}`);
   }
   const sigInsert = db.prepare(`INSERT OR IGNORE INTO signal_log (mint, symbol, name, image_url, pair_url, pair_address,
@@ -160,6 +160,14 @@ export function openDb(path) {
     trackSignal(m, now = Date.now()) {
       if (!(m.marketCapUsd > 0)) return;
       sigTrack.run({ mint: m.mint, mcap: m.marketCapUsd, now, level: m.status, tier: m.tier || null, image_url: m.imageUrl || '', pair_address: m.pairAddress || '' });
+    },
+    // Likuiditas dicabut: dicatat sekali, sinyalnya selalu dihitung gagal
+    markRug(mint, now = Date.now()) {
+      return db.prepare('UPDATE signal_log SET rugged_at = ? WHERE mint = ? AND rugged_at IS NULL').run(now, mint).changes > 0;
+    },
+    // Label akhir turun setelah Haiku menilai
+    setFinalTier(mint, tier) {
+      if (tier) db.prepare('UPDATE signal_log SET best_tier = ? WHERE mint = ?').run(tier, mint);
     },
     signalLog() {
       return db.prepare(`SELECT s.*, c.status AS coin_status, c.created_at, c.market_cap_usd AS coin_mcap,

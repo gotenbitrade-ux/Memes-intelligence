@@ -28,6 +28,13 @@ const judge = createJudge({
   store: haiku, cfg: config.haiku, log: (...a) => console.log(new Date().toISOString(), ...a),
   // Setelah Haiku menilai: masuk paper trade milik Haiku (KUAT/SEDANG), lalu KUAT dikirim ke Telegram
   onDecision: async (m, d) => {
+    // Label akhir = yang lebih rendah antara detektor dan Haiku. KUAT baru dikirim di sini, setelah keduanya setuju.
+    const c = tracker.setAiVerdict(m.mint, d.verdict);
+    if (c) {
+      store.setFinalTier(m.mint, c.bestTier);
+      const fresh = tracker.metrics(c);
+      if (fresh.tier === 'kuat') await telegram.notifySignal(fresh, SITE_URL).catch((e) => log('telegram error', e?.message || e));
+    }
     const opened = haikuPaper.open({ ...m, ...d });
     if (d.verdict === 'kuat') {
       const paper = opened ? config.haiku.paper.sizeKuatUsd : 0;
@@ -136,6 +143,10 @@ async function poll() {
         const exit = haikuPaper.onPrice(mint, snap.priceUsd, snap.marketCapUsd); // aturan keluar paper trade Haiku
         if (exit) log(`[HAIKU PAPER] keluar ${snap.symbol || mint.slice(0, 6)} · ${exit}`);
         const before = tracker.coins.get(mint)?.status;
+        // Setelah restart: pakai lagi penilaian Haiku yang sudah ada di jurnal
+        const known = tracker.coins.get(mint);
+        if (known && !known.aiVerdict && known.signalAt) known.aiVerdict = haiku.verdictOf(mint);
+        if (snap.rugged && store.markRug(mint)) log(`[RUG] ${snap.symbol} ${mint} likuiditas dicabut`);
         const c = tracker.onSnapshot(mint, snap);
         if (c?.honeypot) {
           // Honeypot dikeluarkan permanen, sinyal lamanya tercatat sebagai tidak berlaku
@@ -149,7 +160,7 @@ async function poll() {
           store.logSignal(m);
           store.trackSignal(m);
           // Juri AI: tiap koin bersinyal dinilai Haiku satu kali (tidak menunggu, tidak menghambat detektor)
-          if (judge.enabled && !haiku.hasJudged(mint)) judge.judge(m, smart.attach([{ mint }])[0]?.smart || []);
+          if (judge.enabled && c.status !== 'watching' && !haiku.hasJudged(mint)) judge.judge(m, smart.attach([{ mint }])[0]?.smart || []);
           if (m.tier === 'kuat') telegram.notifySignal(m, SITE_URL).catch((e) => log('telegram error', e?.message || e));
         } else if (!c) {
           // Koin sudah tidak dipantau tapi pernah bersinyal: hasilnya tetap diikuti 24 jam lagi
@@ -186,7 +197,7 @@ async function holderWorker() {
     smartHolderQueue.delete(mint);
     checkingHolders = true;
     try {
-      const h = await checkHolders(mint, pair, { rpc: holderRpc });
+      const h = await checkHolders(mint, pair, { rpc: holderRpc, suspects: config.suspectWallets });
       smartCoins.saveHolders(mint, h);
       log(`holders(smart) ${mint.slice(0, 6)} top10=${h.top10Pct}% dev=${h.devPct}% bundle=${h.bundleSize} cluster=${h.clusterSize}`);
     } catch (e) {
@@ -200,18 +211,19 @@ async function holderWorker() {
   c.needHolderCheck = false;
   try {
     const pair = c.snap?.pairAddress || '';
-    const h = await checkHolders(c.mint, pair, { rpc: holderRpc });
+    const h = await checkHolders(c.mint, pair, { rpc: holderRpc, suspects: config.suspectWallets });
     c.holders = h;
     c.holderFails = 0;
-    log(`holders ${c.symbol} top10=${h.top10Pct}% max=${h.maxHolderPct}% dev=${h.devPct}% bundle=${h.bundleSize} cluster=${h.clusterSize} devFunded=${h.devFunded} fresh=${h.freshWallets}/${h.holdersChecked}`);
+    if (h.poolOk === false) log(`[POOL PALSU] ${c.symbol} ${c.mint} ditolak: ${h.poolWhy}`);
+    else log(`holders ${c.symbol} pool=resmi sumber=${h.fundersKnown}/${h.holdersChecked} komplotan=${h.suspects} top10=${h.top10Pct}% max=${h.maxHolderPct}% dev=${h.devPct}% bundle=${h.bundleSize} cluster=${h.clusterSize} devFunded=${h.devFunded} fresh=${h.freshWallets}/${h.holdersChecked}`);
     if (c.snap) tracker.onSnapshot(c.mint, c.snap);
   } catch (e) {
     log('holders error', c.symbol, e?.message || e);
     c.holderFails = (c.holderFails || 0) + 1;
     c.holderRetryAt = Date.now() + 60000;
     // Mode longgar: setelah 2x gagal, sinyal boleh jalan dengan tanda "holder belum dicek"
-    if (!config.holders.strict && c.holderFails >= 2 && !c.holders) {
-      c.holders = { at: Date.now(), unchecked: true, error: String(e?.message || e).slice(0, 120) };
+    if (!config.holders.strict && c.holderFails >= 2 && e?.poolOk && c.holders?.poolOk === undefined) {
+      c.holders = { at: Date.now(), unchecked: true, poolOk: true, error: String(e?.message || e).slice(0, 120) };
       c.holderFails = 0;
       if (c.snap) tracker.onSnapshot(c.mint, c.snap);
     }

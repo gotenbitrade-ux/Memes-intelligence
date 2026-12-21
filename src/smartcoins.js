@@ -38,6 +38,8 @@ export function createSmartCoins(db) {
 
 // Putusan untuk satu koin: 'bahaya' | 'waspada' | 'lolos' | 'menunggu'
 export function judgeSmartCoin(snap, holders, cfg) {
+  // Hasil cek versi lama belum memeriksa pool resmi: anggap belum dicek
+  if (holders && holders.poolOk === undefined) holders = null;
   const bad = [];
   const warn = [];
   if (!snap) return { verdict: 'menunggu', bad, warn: ['belum ada data harga (mungkin masih sangat baru)'], tier: null };
@@ -48,6 +50,7 @@ export function judgeSmartCoin(snap, holders, cfg) {
     if (((snap.buys1h || 0) >= hp.minBuys && (snap.sells1h || 0) / snap.buys1h < hp.maxSellRatio) ||
       ((snap.buys24h || 0) >= hp.minBuys && sells24 / snap.buys24h < hp.maxSellRatio)) bad.push('🍯 honeypot: banyak beli, nyaris tidak ada yang bisa jual');
   }
+  if (snap.rugged) bad.push('🪤 likuiditas sudah dicabut');
   if (graduated && holders && !holders.unchecked) for (const b of judgeHolders(holders, cfg.holders)) bad.push('🛑 ' + b);
   if (!graduated) warn.push('masih di bonding curve pump.fun (belum lulus)');
   if ((snap.marketCapUsd || 0) < cfg.minMcapForSignal) warn.push(`MC masih kecil (< $${Math.round(cfg.minMcapForSignal / 1000)}K)`);

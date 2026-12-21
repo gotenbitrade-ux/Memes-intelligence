@@ -11,36 +11,14 @@
 
 // RPC gratis: kalau satu sibuk/menolak, pindah ke yang lain. SOLANA_RPC (mis. Helius gratis) dipakai duluan.
 import { rpcFromEnv } from './rpc-url.js';
+import { b58encode, judgePool, parsePool } from './pool.js';
 const DEFAULT_RPCS = [
   rpcFromEnv(process.env.HOLDER_RPC),
   rpcFromEnv(process.env.SOLANA_RPC),
   'https://solana-rpc.publicnode.com',
   'https://api.mainnet-beta.solana.com',
 ].filter(Boolean);
-const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
-
-export function b58encode(bytes) {
-  let n = 0n;
-  for (const b of bytes) n = n * 256n + BigInt(b);
-  let out = '';
-  while (n > 0n) {
-    out = ALPHABET[Number(n % 58n)] + out;
-    n /= 58n;
-  }
-  for (const b of bytes) {
-    if (b !== 0) break;
-    out = '1' + out;
-  }
-  return out;
-}
-
-// Akun pool PumpSwap: base_mint di offset 43, pool_base_token_account di 139, coin_creator di 211.
-export function parsePool(base64) {
-  const buf = Buffer.from(base64, 'base64');
-  if (buf.length < 243) return null;
-  const key = (o) => b58encode(buf.subarray(o, o + 32));
-  return { baseMint: key(43), poolBaseTokenAccount: key(139), coinCreator: key(211) };
-}
+export { b58encode, parsePool };
 
 export function makeRpc(urls = DEFAULT_RPCS, { gapMs = 200, fetchImpl = fetch } = {}) {
   urls = [...new Set(Array.isArray(urls) ? urls : [urls])];
@@ -106,18 +84,28 @@ function maxGroup(values) {
   return best;
 }
 
-export async function checkHolders(mint, pairAddress, { rpc = makeRpc(), now = Date.now() } = {}) {
+export async function checkHolders(mint, pairAddress, { rpc = makeRpc(), now = Date.now(), suspects = [] } = {}) {
   const supplyRes = await rpc('getTokenSupply', [mint]);
   const supply = Number(supplyRes?.value?.uiAmount) || 0;
   if (!supply) throw new Error('supply tidak terbaca');
 
   // Pool PumpSwap: alamat rekening token pool (dikeluarkan dari hitungan) + dev
-  let pool = null;
-  if (pairAddress) {
-    const acc = await rpc('getAccountInfo', [pairAddress, { encoding: 'base64' }]);
-    const p = acc?.value?.data?.[0] ? parsePool(acc.value.data[0]) : null;
-    if (p && p.baseMint === mint) pool = p;
+  // Gerbang pool resmi: kalau gagal, langsung berhenti (hemat panggilan RPC). Kalau akun tidak terbaca,
+  // lempar error supaya dicoba lagi; selama belum terbaca koin tidak diberi sinyal.
+  if (!pairAddress) throw new Error('alamat pool belum ada');
+  const acc = await rpc('getAccountInfo', [pairAddress, { encoding: 'base64' }]);
+  if (!acc?.value) throw new Error('akun pool tidak terbaca');
+  const gate = judgePool(mint, acc.value);
+  if (!gate.ok) return { at: now, poolOk: false, poolWhy: gate.why, poolCreator: gate.pool?.creator || null, holdersChecked: 0 };
+  try {
+    return await readHolders(mint, pairAddress, gate.pool, { rpc, now, suspects, supply });
+  } catch (e) {
+    e.poolOk = true; // pool sudah terbukti resmi, hanya data holder yang gagal terbaca
+    throw e;
   }
+}
+
+async function readHolders(mint, pairAddress, pool, { rpc, now, suspects, supply }) {
 
   const largest = (await rpc('getTokenLargestAccounts', [mint]))?.value || [];
   const accs = largest.filter((a) => a.address !== pool?.poolBaseTokenAccount);
@@ -152,11 +140,13 @@ export async function checkHolders(mint, pairAddress, { rpc = makeRpc(), now = D
 
   // Cluster & wallet baru: siapa yang mengisi SOL tiap holder teratas
   const funders = [];
+  let agesKnown = 0;
   let freshWallets = 0;
   for (const h of top) {
     try {
       const f = await firstFunder(rpc, h.owner);
       funders.push(f.funder);
+      if (f.createdAt) agesKnown++;
       if (f.createdAt && now - f.createdAt < 24 * 3600e3) freshWallets++;
     } catch {
       funders.push(null);
@@ -166,7 +156,13 @@ export async function checkHolders(mint, pairAddress, { rpc = makeRpc(), now = D
 
   return {
     at: now,
+    poolOk: true,
     holdersChecked: top.length,
+    // Berapa holder yang datanya benar-benar terbaca. Data kosong tidak boleh dianggap bersih.
+    fundersKnown: funders.filter(Boolean).length,
+    slotsKnown: firstSlots.filter((x) => x != null).length,
+    agesKnown,
+    suspects: top.filter((h) => suspects.includes(h.owner)).length,
     top10Pct: round(top10Pct),
     maxHolderPct: round(maxHolderPct),
     devPct: devPct == null ? null : round(devPct),
@@ -182,6 +178,7 @@ export async function checkHolders(mint, pairAddress, { rpc = makeRpc(), now = D
 export function judgeHolders(h, cfg) {
   const bad = [];
   if (!h) return ['belum dicek'];
+  if (h.poolOk === false) return [`bukan pool resmi pump.fun: ${h.poolWhy || 'tidak cocok'}`];
   if (h.unchecked) return [];
   if (h.top10Pct > cfg.maxTop10Pct) bad.push(`top 10 pegang ${h.top10Pct}%`);
   if (cfg.minTop10Pct != null && h.holdersChecked >= 5 && h.top10Pct < cfg.minTop10Pct) bad.push(`sebaran holder tidak wajar (top 10 cuma ${h.top10Pct}%)`);

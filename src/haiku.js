@@ -15,6 +15,9 @@ const JUDGE_SYSTEM = `Kamu adalah juri meme coin di web MEME INTELLIGENCE. Tugas
 
 Gaya pemilik: paper trade manual, hanya ambil ±2 sinyal per hari, keluar setelah untung ±50%. Sinyal bagus = koin yang sempat naik 5–10x setelah dinilai, bukan langsung anjlok. Lebih baik menolak koin meragukan daripada meloloskan rug.
 
+Keputusanmu menentukan label akhir: KUAT hanya dikirim ke pemilik kalau kamu juga menilai "kuat", dan label yang lebih rendah darimu menurunkan label detektor.
+Data holder yang null atau "tidak terbaca" berarti BELUM DIKETAHUI, bukan bersih. Volume, jumlah transaksi, dan sebaran holder bisa dipalsukan dengan banyak wallet bot. Holder "komplotan" = wallet yang pernah muncul di koin rug.
+
 Label:
 - "kuat": sangat layak dipantau untuk beli, hampir tidak ada tanda bahaya.
 - "sedang": layak, ada sedikit keraguan.
@@ -71,13 +74,14 @@ export function coinPayload(m, smartList = []) {
       top10_pct: r1(h.top10Pct), holder_terbesar_pct: r1(h.maxHolderPct), dev_pct: r1(h.devPct),
       bundle_wallet: h.bundleSize ?? null, sumber_sol_sama: h.clusterSize ?? null,
       wallet_baru: h.freshWallets ?? null, dari_dicek: h.holdersChecked ?? null,
+      pool_resmi_pumpfun: h.poolOk ?? null, sumber_dana_terbaca: h.fundersKnown ?? null, wallet_komplotan: h.suspects ?? null,
       dev_mengisi_holder: h.devFunded ?? null,
     },
     holder_bermasalah: m.holderBad || [],
     smart_money_masuk: smartList.filter((s) => s.holding).length,
     sosial: { twitter: !!m.twitter, telegram: !!m.telegram, website: !!m.website },
     tanda_detektor: m.flags || [],
-    label_detektor: m.tier || null,
+    label_detektor: m.detectorTier || m.tier || null,
     alasan_skor_detektor: m.scoreWhy || [],
   };
 }
@@ -147,11 +151,11 @@ export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY
       let verdict = String(j.label || '').toLowerCase();
       if (!['kuat', 'sedang', 'lemah', 'tolak'].includes(verdict)) verdict = 'tolak';
       // Label KUAT tetap wajib lolos syarat angka: koin LEMAH versi detektor maksimal SEDANG
-      if (verdict === 'kuat' && (m.tier === 'lemah' || m.holders?.unchecked)) verdict = 'sedang';
+      if (verdict === 'kuat' && ((m.detectorTier || m.tier) === 'lemah' || m.holders?.unchecked)) verdict = 'sedang';
       store.record({
         mint: m.mint, symbol: m.symbol, name: m.name, imageUrl: m.imageUrl, pairUrl: m.pairUrl,
         verdict, setup: j.setup, reason: j.alasan, redFlags: Array.isArray(j.tanda_bahaya) ? j.tanda_bahaya : [],
-        invalidation: j.salah_kalau, detectorTier: m.tier, mcap: m.marketCapUsd, lessonIds: lessons.map((l) => l.id),
+        invalidation: j.salah_kalau, detectorTier: m.detectorTier || m.tier, mcap: m.marketCapUsd, lessonIds: lessons.map((l) => l.id),
       });
       log(`[HAIKU] ${m.symbol} ${verdict.toUpperCase()} · ${j.setup || ''}`);
       if (onDecision) {

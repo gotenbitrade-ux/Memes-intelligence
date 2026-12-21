@@ -87,6 +87,9 @@ export function createHaikuStore(db, cfg) {
     hasJudged(mint) {
       return !!db.prepare('SELECT 1 FROM haiku_journal WHERE mint = ?').get(mint);
     },
+    verdictOf(mint) {
+      return db.prepare('SELECT verdict FROM haiku_journal WHERE mint = ?').get(mint)?.verdict || null;
+    },
     // Catat keputusan Haiku
     record(d, now = Date.now()) {
       const verdict = VERDICTS.includes(d.verdict) ? d.verdict : 'tolak';

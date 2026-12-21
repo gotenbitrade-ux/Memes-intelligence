@@ -7,6 +7,8 @@ export const LOSS_PCT = -30; // turun >= 30% dari MC sinyal (sebelum sempat naik
 
 // Hasil satu sinyal: 'win' | 'loss' | 'open' (belum jelas)
 export function outcome(r) {
+  // Likuiditas dicabut = gagal, walau MC-nya sempat terlihat naik
+  if (r.rugged_at) return 'loss';
   const sig = Number(r.signal_mcap) || 0;
   if (!sig) return 'open';
   const up = ((Number(r.peak_mcap) || sig) / sig - 1) * 100;

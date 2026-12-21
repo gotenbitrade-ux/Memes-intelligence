@@ -38,6 +38,7 @@ export function createTracker(cfg) {
       source: info.source || 'migration',
       flags: [],
       holders: info.holders || null,
+      aiVerdict: info.aiVerdict || null, // penilaian Haiku: kuat | sedang | lemah | tolak
       bestTier: info.bestTier || null,
     };
     coins.set(mint, c);
@@ -145,6 +146,12 @@ export function createTracker(cfg) {
     if (tooSmall) c.flags.push('small');
     if (tooFresh) c.flags.push('fresh');
     if (tooLate) c.flags.push('late');
+    if (s.rugged) {
+      c.flags.push('rug');
+      c.tier = null;
+      c.status = 'watching';
+      return 'watching';
+    }
     const minPc = cfg.minPriceChange5m ?? 0;
     const clean = !bot && !tooFresh && !tooLate && !tooSmall && buyRatio >= cfg.minBuyRatio && s.liquidityUsd >= cfg.minLiquidityUsd &&
       (s.priceChange5m == null || s.priceChange5m >= minPc);
@@ -174,8 +181,10 @@ export function createTracker(cfg) {
     const hc = cfg.holders;
     c.holderBad = null;
     if (hc?.enabled && level !== 'watching') {
-      if (!c.holders || now - c.holders.at > hc.recheckMs) c.needHolderCheck = true;
-      if (!c.holders) {
+      // poolOk belum ada = belum diperiksa gerbang pool resmi (hasil cek versi lama / RPC gagal): tahan dulu
+      const gated = c.holders && c.holders.poolOk !== undefined;
+      if (!gated || now - c.holders.at > hc.recheckMs) c.needHolderCheck = true;
+      if (!gated) {
         c.flags.push('checking');
         level = 'watching';
       } else if (c.holders.unchecked) {
@@ -195,9 +204,11 @@ export function createTracker(cfg) {
     if (level !== 'watching') {
       const sc = scoreCoin(s, { level, trend1h: c.flags.includes('trend1h'), holders: c.holders });
       c.score = sc.score;
-      c.tier = sc.tier;
+      c.detectorTier = sc.tier;
+      c.tier = finalTier(sc.tier, c.aiVerdict, cfg.requireAiForKuat);
       c.scoreWhy = sc.why;
-      if (!c.bestTier || TIER_RANK[sc.tier] > TIER_RANK[c.bestTier]) c.bestTier = sc.tier;
+      if (!c.bestTier || TIER_RANK[c.tier] > TIER_RANK[c.bestTier]) c.bestTier = c.tier;
+      if ((c.holders?.suspects || 0) >= 2) c.flags.push('komplotan');
     } else {
       c.tier = null;
     }
@@ -210,6 +221,16 @@ export function createTracker(cfg) {
       if (!c.signalLevel || upgrade) c.signalLevel = level;
     }
     return level;
+  }
+
+  // Penilaian Haiku masuk: label akhir = yang lebih rendah antara detektor dan Haiku
+  function setAiVerdict(mint, verdict, now = Date.now()) {
+    const c = coins.get(mint);
+    if (!c || !verdict || c.aiVerdict === verdict) return c || null;
+    c.aiVerdict = verdict;
+    if (c.bestTier) c.bestTier = finalTier(c.bestTier, verdict, false);
+    evaluate(c, now);
+    return c;
   }
 
   function metrics(c) {
@@ -257,6 +278,9 @@ export function createTracker(cfg) {
       holderBad: c.holderBad || null,
       score: c.score ?? null,
       tier: c.tier || null,
+      detectorTier: c.tier ? c.detectorTier : null, // label detektor sebelum digabung dengan Haiku
+      aiVerdict: c.aiVerdict || null,
+      rugged: !!s.rugged,
       bestTier: c.bestTier || null,
       scoreWhy: c.scoreWhy || [],
     };
@@ -300,10 +324,18 @@ export function createTracker(cfg) {
     coins.delete(mint);
   }
 
-  return { coins, blocked, block, onMigration, onDiscover, restore, onSnapshot, evaluate, metrics, expire, trimToLimit, all };
+  return { coins, blocked, block, onMigration, onDiscover, restore, onSnapshot, evaluate, setAiVerdict, metrics, expire, trimToLimit, all };
 }
 
-// Koin asli pump.fun alamatnya berakhiran "pump". Yang lain (saham xStock, launchpad lain) tidak dipantau.
+// Label akhir: Haiku bisa menurunkan label, tidak bisa menaikkan. requireAi = KUAT wajib disetujui Haiku.
+export function finalTier(tier, ai, requireAi = false) {
+  if (!ai) return requireAi && tier === 'kuat' ? 'sedang' : tier;
+  const cap = ai === 'tolak' ? 'lemah' : ai;
+  return TIER_RANK[cap] < TIER_RANK[tier] ? cap : tier;
+}
+
+// Akhiran "pump" hanya saringan awal dan BISA DIPALSUKAN; keasliannya dipastikan di pool.js.
+// Yang lain (saham xStock, launchpad lain) tidak dipantau.
 export function isPumpFun(mint) {
   return typeof mint === 'string' && mint.endsWith('pump');
 }

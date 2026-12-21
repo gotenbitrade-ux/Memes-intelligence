@@ -12,7 +12,9 @@
 // Yang dinilai sekarang: apakah koin SEDANG MULAI JALAN (harga naik + volume 5 menit lebih kencang
 // dari rata-rata 1 jam), bukan apakah koin SUDAH BESAR.
 
-export const SCORE_VERSION = 2;
+// Versi 3 (21 Des 2026), dari bedah brrrrrr (KUAT lalu rug): data holder yang tidak terbaca tidak dapat
+// poin, dan koin yang sumber dana holdernya kebanyakan tidak terbaca paling tinggi SEDANG.
+export const SCORE_VERSION = 3;
 export const TIER_KUAT = 70;
 export const TIER_SEDANG = 45;
 
@@ -53,18 +55,27 @@ export function scoreCoin(s, { level, trend1h, holders } = {}) {
   if (holders && !holders.unchecked) {
     const t = holders.top10Pct;
     add(t == null ? 0 : t < 15 ? 15 : t < 20 ? 12 : t < 25 ? 8 : t < 30 ? 3 : 0, 'sebaran holder');
-    add(holders.bundleSize <= 1 && holders.clusterSize <= 1 ? 10 : holders.bundleSize <= 2 && holders.clusterSize <= 2 ? 4 : 0, 'tanpa bundle/cluster');
+    const known = holderDataKnown(holders);
+    add(!known.links ? 0 : holders.bundleSize <= 1 && holders.clusterSize <= 1 ? 10 : holders.bundleSize <= 2 && holders.clusterSize <= 2 ? 4 : 0, 'tanpa bundle/cluster');
     add(holders.devPct === 0 ? 5 : holders.devPct != null && holders.devPct <= 5 ? 3 : 0, 'dev sudah lepas');
-    add(holders.freshWallets <= 2 ? 5 : 0, 'holder bukan wallet baru');
+    add(known.ages && holders.freshWallets <= 2 ? 5 : 0, 'holder bukan wallet baru');
   }
 
   score = Math.max(0, Math.min(100, score));
   let tier = score >= TIER_KUAT ? 'kuat' : score >= TIER_SEDANG ? 'sedang' : 'lemah';
   // Holder belum dicek: paling tinggi SEDANG (tidak dikirim ke Telegram)
   if ((!holders || holders.unchecked) && tier === 'kuat') tier = 'sedang';
+  // Sumber dana holder tidak terbaca = belum terbukti bersih: paling tinggi SEDANG
+  if (tier === 'kuat' && !holderDataKnown(holders).links) tier = 'sedang';
   // Harga 5 menit sedang turun: tidak boleh KUAT
   if (pc5 != null && pc5 < 0 && tier === 'kuat') tier = 'sedang';
   return { score, tier, why };
+}
+
+// Cukup terbaca = minimal separuh holder teratas punya data
+export function holderDataKnown(h) {
+  const need = Math.max(1, Math.ceil((h?.holdersChecked || 10) / 2));
+  return { links: (h?.fundersKnown || 0) >= need && (h?.slotsKnown || 0) >= need, ages: (h?.agesKnown || 0) >= need };
 }
 
 // Volume 5 menit dibanding rata-rata per 5 menit dalam 1 jam terakhir. > 1 = makin ramai.

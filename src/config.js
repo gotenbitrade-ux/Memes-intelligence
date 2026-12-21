@@ -55,6 +55,19 @@ export const config = {
     strict: !!(process.env.HOLDER_RPC || process.env.SOLANA_RPC),
   },
 
+  // Wallet yang jadi holder teratas di dua koin rug sekaligus (brrrrrr & SATOSHI). Bisa saja bot umum,
+  // jadi hanya tanda waspada (>= 2 di 10 holder teratas), bukan blokir.
+  suspectWallets: [
+    'ARPo4R2jZUyv2eRa4GfJry9qkekG1KUn5w9d267HUcJG',
+    'CPvnkLSNymnyHKcap8vVRgfDTsNBe2ywqtT3EGFZJF44',
+    '8CxNFhgAXZUH8UFf841JHE3kJmL8NUEB6RQQUPbi7cgj',
+    '6Tvy6G1sbUJgprWwj36D5MHkjsUBXHSqnZ3xZqq94Agf',
+  ],
+
+  // KUAT hanya kalau detektor DAN Haiku sama-sama menilai KUAT. Selama Haiku belum menilai (atau tidak
+  // bisa menilai), paling tinggi SEDANG dan tidak dikirim ke Telegram.
+  requireAiForKuat: !!process.env.ANTHROPIC_API_KEY,
+
   // Jalur kedua: tren 1 jam yang kuat dan stabil (koin trending yang ramai terus,
   // walau 5 menit terakhir sedang jeda). Minimal jadi "kandidat".
   momentum1h: { buys1h: 400, volume1hUsd: 40000, minBuyRatio: 0.55 },
