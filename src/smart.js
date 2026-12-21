@@ -32,7 +32,16 @@ export function createSmart(db) {
   const hcols = new Set(db.prepare("SELECT name FROM pragma_table_info('smart_holdings')").all().map((r) => r.name));
   // baseline = koin yang sudah dipegang saat wallet pertama kali dipindai penuh (bukan pembelian baru)
   if (!hcols.has('baseline')) db.exec('ALTER TABLE smart_holdings ADD COLUMN baseline INTEGER DEFAULT 0');
+  // notified_at = kapan pembelian ini dikirim ke Telegram; notify = notifikasi wallet nyala/mati
+  if (!hcols.has('notified_at')) db.exec('ALTER TABLE smart_holdings ADD COLUMN notified_at INTEGER');
+  if (!cols.has('notify')) db.exec('ALTER TABLE smart_wallets ADD COLUMN notify INTEGER DEFAULT 1');
   const q = {
+    pending: db.prepare(`SELECT h.mint, h.wallet, h.first_seen, h.amount, w.username FROM smart_holdings h
+      JOIN smart_wallets w ON w.address = h.wallet
+      WHERE h.baseline = 0 AND h.holding = 1 AND h.notified_at IS NULL AND h.first_seen >= ? AND w.notify = 1 AND h.mint LIKE '%pump'
+      ORDER BY h.first_seen`),
+    notified: db.prepare('UPDATE smart_holdings SET notified_at = ? WHERE wallet = ? AND mint = ?'),
+    setNotify: db.prepare('UPDATE smart_wallets SET notify = ? WHERE address = ?'),
     add: db.prepare('INSERT INTO smart_wallets (address, username, added_at) VALUES (?, ?, ?) ON CONFLICT(address) DO UPDATE SET username = excluded.username'),
     remove: db.prepare('DELETE FROM smart_wallets WHERE address = ?'),
     removeH: db.prepare('DELETE FROM smart_holdings WHERE wallet = ?'),
@@ -87,6 +96,15 @@ export function createSmart(db) {
     return [...by.values()].sort((a, b) => b.firstSeen - a.firstSeen);
   }
 
+  // Pembelian baru yang belum dikirim ke Telegram
+  const pendingNotify = (sinceMs) => q.pending.all(sinceMs);
+  function markNotified(mint, wallets, at = Date.now()) {
+    for (const w of wallets) q.notified.run(at, w, mint);
+  }
+  const setNotify = (address, on) => q.setNotify.run(on ? 1 : 0, address).changes > 0;
+  // Semua smart money yang sekarang memegang satu koin
+  const holdersOf = (mint) => q.forMints.all(JSON.stringify([mint])).filter((r) => r.holding);
+
   // Satu putaran cek: tiap wallet, ambil semua token yang dipegang, cocokkan dengan koin dipantau.
   async function scan(watchedMints, { gapMs = 1500, log = () => {} } = {}) {
     const watched = new Set(watchedMints);
@@ -123,7 +141,7 @@ export function createSmart(db) {
     return { wallets: wallets.length, hits };
   }
 
-  return { add, remove, list, attach, scan, recentBuys };
+  return { add, remove, list, attach, scan, recentBuys, pendingNotify, markNotified, setNotify, holdersOf };
 }
 
 // Semua token yang dipegang satu wallet: Map mint -> jumlah

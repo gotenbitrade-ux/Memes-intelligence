@@ -4,6 +4,7 @@
 import { config as c } from './config.js';
 
 export const CHANGELOG = [
+  ['2026-12-21', 'Telegram saat smart money pilihan pemilik membeli koin pump.fun baru, lengkap dengan detail koin dan putusan saringan. Bisa dimatikan per wallet (🔔). Label dan syarat sinyal tidak berubah.'],
   ['2026-12-21', 'Pelonggaran sedikit (permintaan pemilik, sinyal terlalu jarang): umur minimal sejak lulus 30 → 20 menit, MC minimal $60K → $45K, likuiditas minimal $20K → $15K. Batas baru masih di atas koin gagal 20 Des (MC $28–40K, likuiditas ±$10K). Gerbang keamanan tidak diubah: pool resmi pump.fun, honeypot, cek holder (bundle, dev, komplotan), juri Haiku untuk KUAT. Dievaluasi lagi 24 Des.'],
   ['2026-12-21', 'Haiku boleh menilai ulang satu kali per koin, hanya kalau detektor memberi KUAT dan keadaannya berubah sejak penilaian pertama (dulu belum KUAT, atau data holder sekarang lebih lengkap), minimal 5 menit setelahnya. Alasan: Cheese tertahan di SEDANG karena dinilai saat sumber dana baru terbaca 1/10. Penilaian pertama tetap tersimpan di jurnal.'],
   ['2026-12-21', 'Sumber dana holder dibaca dari transaksi TERTUA wallet (Helius, hasil disimpan). Alasan: cara lama hanya melihat 1.000 transaksi terakhir, sehingga di dua koin pertama hanya 0 dan 1 dari 10 holder yang terbaca. Sumber berupa bursa/layanan ramai tidak dihitung sebagai komplotan, dan kiriman debu (< 0,001 SOL) diabaikan.'],
@@ -84,13 +85,14 @@ export function rulesHtml() {
       'Poin (versi 3): porsi beli 5 menit 52–65% (maks 15), rata-rata per transaksi $25–75 (maks 10), likuiditas ≥ $20K (+5), volume level KUAT (+10), tren 1 jam (+5). <b>Momentum</b>: harga 5 menit naik ≥ 5% dan volume 5 menit ≥ 1,2× rata-rata per 5 menit dalam 1 jam = +20; harga naik saja = +10; datar = +3; harga 5 menit turun = −20 dan tidak boleh KUAT. Holder: top 10 < 15% = 15, < 20% = 12, < 25% = 8, < 30% = 3; tanpa bundle/sumber SOL sama (maks 10); dev sudah lepas (0% = 5, ≤ 5% = 3); holder bukan wallet baru (+5).',
       '🟢 <b>KUAT</b> = skor ≥ 70. 🟡 <b>SEDANG</b> = 45–69. ⚪ <b>LEMAH</b> = di bawah 45. Koin yang holdernya belum bisa dicek paling tinggi SEDANG. Begitu juga koin yang sumber dana holdernya kurang dari separuh terbaca.',
       '🤖 <b>KUAT wajib disetujui Haiku</b>. Label akhir = yang lebih rendah antara detektor dan Haiku. Selama Haiku belum menilai (atau sedang gagal/kehabisan batas harian), label maksimal SEDANG. Haiku menilai tiap koin sekali, plus maksimal satu penilaian ulang kalau detektor naik ke KUAT dengan data lebih lengkap.',
-      '📲 Hanya sinyal <b>KUAT</b> yang dikirim ke Telegram, sekali per koin. Label <b>LEMAH</b> tidak ditampilkan sebagai sinyal (masuk blok "tidak berlaku lagi" untuk evaluasi).',
+      '📲 Dari detektor, hanya sinyal <b>KUAT</b> yang dikirim ke Telegram, sekali per koin. Label <b>LEMAH</b> tidak ditampilkan sebagai sinyal (masuk blok "tidak berlaku lagi" untuk evaluasi).',
     ]],
     ['4c. Halaman 💎 Dibeli smart money', [
       'Tiap 2 menit isi wallet smart money dipindai. Koin pump.fun yang muncul setelah wallet pertama kali dipindai = <b>pembelian baru</b> (isi lama wallet tidak dihitung).',
       '🔴 <b>BAHAYA</b>: honeypot, gagal cek holder (top 10, holder terbesar, dev, bundle, sumber SOL sama, wallet baru), atau sudah dikeluarkan detektor.',
       `🟡 <b>WASPADA</b>: masih di bonding curve, MC < ${usd(c.minMcapForSignal)}, likuiditas < ${usd(c.minLiquidityForSignal)}, 5 menit terakhir lebih banyak jual, harga 1 jam turun ≥ 30%, atau holder belum dicek.`,
       '🟢 <b>LOLOS</b>: tidak ada tanda bahaya/waspada; diberi label KUAT/SEDANG/LEMAH dengan skor yang sama seperti detektor.',
+      `📲 Pembelian baru dikirim ke Telegram, sekali per wallet per koin, termasuk yang WASPADA/BAHAYA (putusannya tertulis di pesan). Nilai di bawah $${c.smartNotify.minUsd} dilewati karena sering berupa token kiriman spam.`,
     ]],
     ['5. Tanda waspada di daftar koin', [
       '🤖 <b>bot</b>: transaksi banyak tapi receh. Koin ini disembunyikan.',

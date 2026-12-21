@@ -93,6 +93,10 @@ createServer(async (req, res) => {
         smart.add(w.address, body.label || w.username);
         return json(res, { ...w, username: body.label || w.username });
       }
+      if (url.pathname === '/api/smart/notify') {
+        if (!smart.setNotify(String(body.address || ''), !!body.on)) return json(res, { error: 'Wallet tidak ditemukan.' }, 400);
+        return json(res, { ok: true });
+      }
       if (url.pathname === '/api/smart/remove') {
         smart.remove(String(body.address || ''));
         return json(res, { ok: true });

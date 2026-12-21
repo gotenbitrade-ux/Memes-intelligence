@@ -89,7 +89,9 @@ Mesin butuh proses yang nyala terus (bukan serverless). Cocok di Railway, VPS, a
 2. Di Railway (layanan meme-detector → Variables) isi `TELEGRAM_BOT_TOKEN` dengan token itu.
 3. Buka bot di Telegram, kirim `/start`. Chat langsung terdaftar. `/stop` untuk berhenti.
 
-Hanya sinyal berlabel KUAT yang dikirim, sekali per koin.
+Yang dikirim:
+- Sinyal berlabel KUAT, sekali per koin.
+- Pembelian koin pump.fun baru oleh wallet di tab Smart money, sekali per wallet per koin. Matikan per wallet lewat 🔔. Nilai minimal $25, ubah lewat `SMART_NOTIFY_MIN_USD`.
 
 ## Cek holder (gratis)
 

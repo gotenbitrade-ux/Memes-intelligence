@@ -89,6 +89,14 @@ export const config = {
   // Cek isi wallet smart money tiap sekian waktu (RPC publik Solana, gratis)
   smartScanMs: 2 * 60 * 1000,
 
+  // Notifikasi Telegram saat smart money membeli koin baru
+  smartNotify: {
+    everyMs: 10 * 1000, // cek antrean notifikasi
+    minUsd: Number(process.env.SMART_NOTIFY_MIN_USD || 25), // di bawah ini dianggap receh / token kiriman spam
+    waitHoldersMs: 60 * 1000, // tunggu hasil cek holder paling lama sekian, lalu kirim apa adanya
+    maxAgeMs: 30 * 60 * 1000, // pembelian yang terlihat lebih lama dari ini tidak dikirim lagi (sudah basi)
+  },
+
   // Koin yang ditandai bot oleh pemilik web: tidak dipantau & tidak ditampilkan.
   // Tambah lewat tombol "Ini bot" di web; daftar ini hanya isian awal.
   blockedSeed: [

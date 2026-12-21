@@ -14,6 +14,7 @@ import { checkHolders, makeRpc } from './holders.js';
 import { createOrigins } from './origins.js';
 import { createTelegram } from './telegram.js';
 import { createSmartCoins } from './smartcoins.js';
+import { createSmartNotifier } from './smart-notify.js';
 import { createHaikuStore } from './haiku-store.js';
 import { createJudge, rejudgeInfo } from './haiku.js';
 import { createHaikuPaper } from './haiku-paper.js';
@@ -292,6 +293,12 @@ async function smartScan() {
     scanning = false;
   }
 }
+// Telegram: smart money membeli koin baru
+const smartNotifier = createSmartNotifier({
+  smart, smartCoins, telegram, cfg: config, siteUrl: SITE_URL, log,
+  isBlocked: (mint) => store.blockedMints().includes(mint),
+});
+setInterval(() => smartNotifier.run(), config.smartNotify.everyMs);
 setInterval(smartScan, config.smartScanMs);
 setTimeout(smartScan, 15000);
 
