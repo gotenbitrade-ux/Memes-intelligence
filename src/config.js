@@ -24,7 +24,7 @@ export const config = {
   minPriceChange5m: -3, // harga 5 menit boleh datar/koreksi tipis (dulu wajib naik, terlalu ketat)
 
   // Saringan pump & dump (dari sinyal yang gagal, mis. Z3R0C00L: sinyal di umur 6 menit, harga 5m sudah +52%)
-  minAgeMinForSignal: 30, // koin yang baru lulus < 15 menit sering dipompa bot lalu dibuang: tunggu dulu
+  minAgeMinForSignal: 20, // koin yang baru lulus sering dipompa bot lalu dibuang: tunggu dulu (21 Des: dilonggarkan dari 30)
   maxPc5mForSignal: 40,
 
   // Honeypot: banyak yang beli tapi hampir tidak ada yang bisa jual (mis. ABF: ±2.000 beli, ±0 jual,
@@ -34,8 +34,8 @@ export const config = {
   // Saringan "baru lulus lalu dibuang" (data 20 Des: ZENITH, WORK, Z3R0, SOU, Vivarium semua bersinyal di
   // MC ±$28–40K & likuiditas ±$10K lalu anjlok; yang untung rata-rata MC > $800K & likuiditas > $70K).
   // Koin harus sudah membuktikan ada permintaan sungguhan setelah lulus.
-  minMcapForSignal: 60000, // MC minimal saat sinyal (lulus di ±$30K, jadi harus sudah tumbuh ±2×)
-  minLiquidityForSignal: 20000, // likuiditas minimal saat sinyal // harga 5 menit sudah naik > 40% = sudah terbang, masuk sekarang telat
+  minMcapForSignal: 45000, // MC minimal saat sinyal (lulus di ±$30K; koin gagal 20 Des di $28–40K). 21 Des: dari $60K
+  minLiquidityForSignal: 15000, // likuiditas minimal saat sinyal (koin gagal 20 Des di ±$10K). 21 Des: dari $20K
 
   // Cek holder (gratis, RPC Solana) sebelum sinyal dinyalakan: anti rug / bundle / dev.
   // Koin yang belum dicek atau gagal cek tidak diberi sinyal. Matikan dengan HOLDER_CHECK=0.
