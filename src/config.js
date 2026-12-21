@@ -83,6 +83,7 @@ export const config = {
   // Paper trade manual
   paper: {
     startBalanceUsd: Number(process.env.PAPER_START_USD || 1000), // saldo virtual awal
+    resetBalanceUsd: Number(process.env.PAPER_RESET_USD || 500), // saldo baru tiap kali tombol Reset saldo ditekan (evaluasi harian)
     costPct: 1.5, // biaya + slippage per beli dan per jual (%)
   },
 

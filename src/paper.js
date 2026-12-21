@@ -9,7 +9,7 @@ import { tx as runTx } from './tx.js';
 
 const MAX_PRICE_AGE_MS = 5 * 60 * 1000;
 
-export function createPaper(db, { startBalanceUsd, costPct }) {
+export function createPaper(db, { startBalanceUsd, resetBalanceUsd, costPct }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS prices (
       mint TEXT PRIMARY KEY, price REAL, mcap REAL, at INTEGER
@@ -39,7 +39,7 @@ export function createPaper(db, { startBalanceUsd, costPct }) {
     price: db.prepare('SELECT * FROM prices WHERE mint = ?'),
     account: db.prepare('SELECT * FROM paper_account WHERE id = 1'),
     setCash: db.prepare('UPDATE paper_account SET cash = ? WHERE id = 1'),
-    reset: db.prepare('UPDATE paper_account SET cash = start WHERE id = 1'),
+    reset: db.prepare('UPDATE paper_account SET cash = ?, start = ? WHERE id = 1'),
     insert: db.prepare(`INSERT INTO paper_positions (mint, symbol, name, signal_level, pair_url, opened_at,
       entry_price, entry_mcap, size_usd, tokens, tokens_left, realized_usd, peak_price, status)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'open')`),
@@ -162,10 +162,13 @@ export function createPaper(db, { startBalanceUsd, costPct }) {
   }
   mergeDuplicates();
 
+  // Mulai periode baru: posisi terbuka diarsipkan, saldo jadi resetBalanceUsd (kalau diisi) atau saldo awal lama.
+  // Riwayat trade tidak dihapus, supaya bisa dievaluasi per hari / per bulan.
   function reset() {
     tx(() => {
+      const usd = resetBalanceUsd > 0 ? resetBalanceUsd : q.account.get().start;
       q.archiveOpen.run(Date.now());
-      q.reset.run();
+      q.reset.run(usd, usd);
     });
   }
 

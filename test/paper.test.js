@@ -91,3 +91,17 @@ test('posisi dobel lama otomatis digabung', () => {
   assert.equal(pos.size_usd, 150);
   assert.equal(pos.tokens_left, 125);
 });
+
+test('reset: saldo jadi resetBalanceUsd, riwayat tetap', () => {
+  const db = new DatabaseSync(':memory:');
+  const p = createPaper(db, { startBalanceUsd: 1000, resetBalanceUsd: 500, costPct: 0 });
+  p.setPrice('Apump', 1, 1000);
+  const pos = p.buy({ mint: 'Apump', symbol: 'A', name: 'A' }, 100);
+  p.sell(pos.id, 1);
+  p.reset();
+  const s = p.summary();
+  assert.equal(s.cashUsd, 500);
+  assert.equal(s.startBalanceUsd, 500);
+  assert.equal(s.totalPnlUsd, 0);
+  assert.equal(p.list().length, 1);
+});

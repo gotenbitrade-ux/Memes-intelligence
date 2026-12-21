@@ -558,7 +558,7 @@ async function loadPaper() {
     <div><span>Win rate</span><b style="font-size:20px">${s.winRate == null ? '-' : Math.round(s.winRate * 100) + '%'}</b><span>${s.wins}/${s.closed} ditutup untung</span></div>
     <button class="btn ghost reset" id="reset">Reset saldo</button>
   </div>`;
-  $('reset').onclick = (e) => { if (confirm('Kembalikan saldo awal? Posisi terbuka diarsipkan, riwayat tetap disimpan untuk evaluasi.')) act(e.target, () => post('/api/paper/reset', {})); };
+  $('reset').onclick = (e) => { if (confirm(`Reset saldo ke $${d.resetUsd || d.summary.startBalanceUsd}? Posisi terbuka diarsipkan, riwayat tetap disimpan untuk evaluasi.`)) act(e.target, () => post('/api/paper/reset', {})); };
   const open = d.positions.filter((p) => p.status === 'open');
   const closed = d.positions.filter((p) => p.status !== 'open').sort((a, b) => (b.closed_at || 0) - (a.closed_at || 0));
   $('port').insertAdjacentHTML('beforeend', `<div class="subtabs"><button data-pt="open" class="${paperTab === 'open' ? 'on' : ''}">Terbuka <small>${open.length}</small></button><button data-pt="closed" class="${paperTab === 'closed' ? 'on' : ''}">Ditutup <small>${closed.length}</small></button></div>`);

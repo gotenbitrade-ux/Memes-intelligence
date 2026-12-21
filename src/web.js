@@ -53,7 +53,7 @@ createServer(async (req, res) => {
       if (url.pathname === '/api/smartcoins') return json(res, smartCoinsView());
       if (url.pathname === '/api/summary') return json(res, { ...store.summary(), version: VERSION });
       if (url.pathname === '/api/smart') return json(res, smart.list());
-      if (url.pathname === '/api/paper') return json(res, { summary: paper.summary(), positions: paper.list(), pin: !!PIN });
+      if (url.pathname === '/api/paper') return json(res, { summary: paper.summary(), positions: paper.list(), pin: !!PIN, resetUsd: config.paper.resetBalanceUsd });
       if (url.pathname === '/api/belajar/export') {
         // Unduh semua data belajar (tanpa API key) untuk cadangan atau untuk model AI berikutnya
         const day = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
