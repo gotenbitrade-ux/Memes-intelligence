@@ -215,3 +215,66 @@ test('penilaian ulang ikut batas harian', async () => {
   assert.equal(await j.judge({ ...coin, mint: 'Bpump', detectorTier: 'kuat', holders: { fundersKnown: 9 } }, [], { again: true }), null);
   assert.equal(api.calls.length, 0);
 });
+
+test('juri: jawaban terpotong (max_tokens) = gagal, tidak masuk jurnal, tidak dihitung berhasil', async () => {
+  const cfg = { ...config.haiku, enabled: true };
+  const h = createHaikuStore(new DatabaseSync(':memory:'), cfg);
+  const f = async () => ({ ok: true, status: 200, json: async () => ({ stop_reason: 'max_tokens', content: [{ type: 'text', text: '{"label":"kuat","alasan":"pot' }], usage: { input_tokens: 900, output_tokens: 800 } }) });
+  const j = createJudge({ store: h, cfg, apiKey: 'x', fetchImpl: f, log: () => {}, sleep: async () => {} });
+  assert.equal(await j.judge(coin), null);
+  assert.equal(h.hasJudged('Kpump'), false);
+  assert.equal(h.journal().length, 0);
+  const u = h.usage().today;
+  assert.equal(u.calls, 1);
+  assert.equal(u.errors, 1);
+});
+
+test('juri: ditolak batas serentak (429) dicoba lagi dengan jeda, lalu berhasil', async () => {
+  const cfg = { ...config.haiku, enabled: true };
+  const h = createHaikuStore(new DatabaseSync(':memory:'), cfg);
+  let n = 0;
+  const waits = [];
+  const f = async () => {
+    n++;
+    if (n === 1) return { ok: false, status: 429, headers: { get: () => null }, json: async () => ({ error: { message: 'concurrent limit' } }) };
+    return { ok: true, status: 200, json: async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: '{"label":"sedang","alasan":"ok"}' }], usage: { input_tokens: 900, output_tokens: 100 } }) };
+  };
+  const j = createJudge({ store: h, cfg, apiKey: 'x', fetchImpl: f, log: () => {}, sleep: async (ms) => waits.push(ms) });
+  assert.equal(await j.judge(coin), 'sedang');
+  assert.deepEqual(waits, [5000]);
+  const u = h.usage().today;
+  assert.equal(u.calls, 2); // percobaan yang ditolak tetap dihitung di batas harian
+  assert.equal(u.errors, 1);
+  assert.equal(h.journal().length, 1); // satu penilaian saja
+});
+
+test('antrean: juri dan evaluasi harian tidak pernah memanggil API bersamaan', async () => {
+  const cfg = { ...config.haiku, enabled: true };
+  const h = createHaikuStore(new DatabaseSync(':memory:'), cfg);
+  h.record({ mint: 'A', verdict: 'sedang', mcap: 100 });
+  let live = 0, peak = 0;
+  const f = async (url, opt) => {
+    live++; peak = Math.max(peak, live);
+    await new Promise((r) => setTimeout(r, 5));
+    live--;
+    const isEval = JSON.parse(opt.body).max_tokens === 1500;
+    const text = isEval ? '{"ringkasan":"ok","usulan_aturan_detektor":[],"pelajaran_baru":[],"buang_pelajaran":[]}' : '{"label":"tolak","alasan":"x"}';
+    return { ok: true, status: 200, json: async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text }], usage: { input_tokens: 10, output_tokens: 10 } }) };
+  };
+  const j = createJudge({ store: h, cfg, apiKey: 'x', fetchImpl: f, log: () => {}, sleep: async () => {} });
+  await Promise.all([...['B', 'C', 'D', 'E'].map((x) => j.judge({ ...coin, mint: x + 'pump' })), j.dailyEval()]);
+  assert.equal(peak, 1);
+  assert.equal(h.usage().today.calls, 5);
+});
+
+test('koreksi data lama: jawaban juri 400 token sebelum 20 Des 22:46 UTC ditandai gagal', () => {
+  const db = new DatabaseSync(':memory:');
+  const h = createHaikuStore(db, config.haiku);
+  const before = Date.UTC(2026, 11, 20, 22, 44);
+  h.logUsage('juri', 900, 400, true, '', before);
+  h.logUsage('juri', 900, 200, true, '', before);
+  h.logUsage('juri', 900, 400, true, '', Date.UTC(2026, 11, 21, 3));
+  createHaikuStore(db, config.haiku); // seperti saat web restart
+  const rows = db.prepare('SELECT ok FROM haiku_usage ORDER BY id').all().map((r) => r.ok);
+  assert.deepEqual(rows, [0, 1, 1]);
+});

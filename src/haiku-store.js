@@ -79,6 +79,12 @@ export function createHaikuStore(db, cfg) {
     if (!cols.includes('funders_known')) db.exec(`ALTER TABLE ${t} ADD COLUMN funders_known INTEGER`); // sumber dana holder yang terbaca saat dinilai
   }
 
+  // Koreksi data lama (sekali, aman diulang): sebelum 20 Des 22:46 UTC batas jawaban juri masih 400 token,
+  // dan jawaban yang terpotong tepat di 400 token tercatat "berhasil". Tandai sebagai gagal supaya
+  // hitungan panggilan gagal di /belajar dan data evaluasi bersih. Biaya & jumlah panggilan tidak berubah.
+  db.prepare(`UPDATE haiku_usage SET ok = 0, error = 'jawaban terpotong di batas 400 token (koreksi data lama)'
+    WHERE kind = 'juri' AND ok = 1 AND output_tokens >= 400 AND ts < ?`).run(Date.UTC(2026, 11, 20, 22, 46));
+
   const insertInto = (table) => db.prepare(`INSERT OR IGNORE INTO ${table}
     (mint, symbol, name, image_url, pair_url, decided_at, verdict, setup, reason, red_flags, invalidation,
      detector_tier, mcap, peak_mcap, peak_at, low_mcap, low_at, last_mcap, last_at, lessons_used, funders_known)

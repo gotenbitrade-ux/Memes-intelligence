@@ -93,13 +93,27 @@ INI PENILAIAN ULANG (hanya sekali). Detektor sekarang memberi KUAT dan data hold
 
 export const rejudgeInfo = (m) => ({ detectorTier: m.detectorTier, fundersKnown: m.holders?.fundersKnown || 0 });
 
-export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY, fetchImpl = fetch, log = console.log, onDecision = null }) {
+// Gangguan sementara dari API (batas serentak/rate limit, server sibuk, jaringan): boleh dicoba lagi
+const RETRY_STATUS = new Set([408, 429, 500, 502, 503, 504, 529]);
+const RETRY_WAIT_MS = [5000, 20000]; // jeda sebelum percobaan ke-2 dan ke-3
+
+export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY, fetchImpl = fetch, log = console.log, onDecision = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const inFlight = new Set();
   const attempts = new Map(); // mint -> jumlah percobaan gagal (maks 2, supaya error tidak diulang terus)
-  let busy = Promise.resolve(); // satu panggilan juri pada satu waktu, supaya batas harian tidak terlewati
+  // ANTREAN: semua panggilan ke Haiku (juri DAN evaluasi harian) lewat satu antrean, satu per satu.
+  // Jadi saat web restart dan banyak koin menunggu dinilai, tidak ada lagi panggilan serentak yang ditolak.
+  let queue = Promise.resolve();
+  const enqueue = (fn) => {
+    const run = queue.then(fn);
+    queue = run.catch(() => {});
+    return run;
+  };
   let evaluating = false;
 
-  async function call(kind, system, user, maxTokens) {
+  // Satu permintaan ke API. Mengembalikan objek JSON dari jawaban Haiku.
+  // Dicatat "berhasil" di haiku_usage HANYA kalau jawabannya utuh (tidak terpotong) dan JSON-nya terbaca;
+  // selain itu dicatat gagal dengan alasannya, dan tidak pernah masuk jurnal penilaian.
+  async function requestOnce(kind, system, user, maxTokens) {
     let res, body;
     try {
       res = await fetchImpl(API, {
@@ -111,21 +125,53 @@ export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY
       body = await res.json();
     } catch (e) {
       store.logUsage(kind, 0, 0, false, e?.message || e);
-      throw e;
+      const err = new Error(e?.message || String(e));
+      err.retry = true; // jaringan putus / waktu habis
+      throw err;
     }
     const inTok = body?.usage?.input_tokens || 0;
     const outTok = body?.usage?.output_tokens || 0;
     if (!res.ok) {
-      store.logUsage(kind, inTok, outTok, false, body?.error?.message || 'HTTP ' + res.status);
-      throw new Error(body?.error?.message || 'HTTP ' + res.status);
+      const msg = body?.error?.message || 'HTTP ' + res.status;
+      store.logUsage(kind, inTok, outTok, false, `HTTP ${res.status}: ${msg}`);
+      const err = new Error(msg);
+      err.retry = RETRY_STATUS.has(res.status);
+      const ra = Number(res.headers?.get?.('retry-after'));
+      if (ra > 0) err.waitMs = Math.min(ra * 1000, 60000);
+      throw err;
+    }
+    const text = (body.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
+    if (body.stop_reason === 'max_tokens') {
+      const msg = `jawaban terpotong di batas ${maxTokens} token`;
+      store.logUsage(kind, inTok, outTok, false, msg);
+      throw new Error(msg);
+    }
+    let j;
+    try {
+      j = parseJson(text);
+    } catch {
+      const types = (body.content || []).map((c) => c.type).join(',');
+      const msg = `jawaban bukan JSON (stop=${body.stop_reason}, isi=${types || 'kosong'}, teks="${text.slice(0, 120)}")`;
+      store.logUsage(kind, inTok, outTok, false, msg);
+      throw new Error(msg);
     }
     store.logUsage(kind, inTok, outTok, true);
-    const text = (body.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
-    if (!text.includes('{')) {
-      const types = (body.content || []).map((c) => c.type).join(',');
-      throw new Error(`jawaban bukan JSON (stop=${body.stop_reason}, isi=${types || 'kosong'}, teks="${text.slice(0, 120)}")`);
+    return j;
+  }
+
+  // Coba ulang dengan jeda hanya untuk gangguan sementara. Jawaban terpotong / bukan JSON tidak diulang di sini.
+  // Setiap percobaan tetap dihitung di batas panggilan harian (maxCallsPerDay), jadi batas tidak bisa terlewati.
+  async function call(kind, system, user, maxTokens) {
+    for (let i = 0; ; i++) {
+      try {
+        return await requestOnce(kind, system, user, maxTokens);
+      } catch (e) {
+        if (!e.retry || i >= RETRY_WAIT_MS.length || store.overBudget()) throw e;
+        const wait = e.waitMs || RETRY_WAIT_MS[i];
+        log(`haiku ${kind}: gangguan sementara (${e.message}), coba lagi dalam ${Math.round(wait / 1000)} detik`);
+        await sleep(wait);
+      }
     }
-    return text;
   }
 
   function lessonsText(lessons) {
@@ -145,9 +191,7 @@ export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY
     // Penilaian ulang memakai data terbaru, jadi umur sinyal pertamanya tidak berpengaruh.
     if (!again && m.signalAt && Date.now() - m.signalAt > cfg.maxSignalAgeMs) return null;
     inFlight.add(m.mint);
-    const run = busy.then(() => judgeNow(m, smartList, again));
-    busy = run.catch(() => {});
-    return run;
+    return enqueue(() => judgeNow(m, smartList, again));
   }
 
   async function judgeNow(m, smartList, again) {
@@ -164,8 +208,7 @@ export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY
         label: prev.verdict, alasan: String(prev.reason || '').slice(0, 300), mc_saat_itu_usd: r0(prev.mcap),
         menit_lalu: r0((Date.now() - prev.decided_at) / 60000), sumber_dana_terbaca_saat_itu: prev.funders_known,
       };
-      const text = await call('juri', system + (prev ? REJUDGE_NOTE : ''), 'Data koin (JSON):\n' + JSON.stringify(payload), 800);
-      const j = parseJson(text);
+      const j = await call('juri', system + (prev ? REJUDGE_NOTE : ''), 'Data koin (JSON):\n' + JSON.stringify(payload), 800);
       let verdict = String(j.label || '').toLowerCase();
       if (!['kuat', 'sedang', 'lemah', 'tolak'].includes(verdict)) verdict = 'tolak';
       // Label KUAT tetap wajib lolos syarat angka: koin LEMAH versi detektor maksimal SEDANG
@@ -220,8 +263,7 @@ export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY
       }));
       const lessons = store.lessons().filter((l) => l.status !== 'dibuang').map((l) => ({ id: l.id, status: l.status, teks: l.text }));
       const user = JSON.stringify({ jurnal_3_hari: rows, paper_trade_pemilik: paper, paper_trade_milikmu: own, pelajaran: lessons });
-      const text = await call('evaluasi', EVAL_SYSTEM.replace('{MIN}', String(cfg.minSamplesForLesson)), user, 1500);
-      const j = parseJson(text);
+      const j = await enqueue(() => call('evaluasi', EVAL_SYSTEM.replace('{MIN}', String(cfg.minSamplesForLesson)), user, 1500));
       store.db.prepare('INSERT OR REPLACE INTO haiku_reports (day, created_at, summary, proposals) VALUES (?, ?, ?, ?)')
         .run(day, now, String(j.ringkasan || '').slice(0, 3000), JSON.stringify((j.usulan_aturan_detektor || []).map(String).slice(0, 10)));
       const ins = store.db.prepare("INSERT INTO haiku_lessons (created_at, updated_at, status, text, setup, evidence, samples) VALUES (?, ?, 'usulan', ?, ?, ?, ?)");
