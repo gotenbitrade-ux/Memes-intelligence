@@ -4,6 +4,7 @@
 import { config as c } from './config.js';
 
 export const CHANGELOG = [
+  ['2026-12-21', 'Sumber dana holder dibaca dari transaksi TERTUA wallet (Helius, hasil disimpan). Alasan: cara lama hanya melihat 1.000 transaksi terakhir, sehingga di dua koin pertama hanya 0 dan 1 dari 10 holder yang terbaca. Sumber berupa bursa/layanan ramai tidak dihitung sebagai komplotan, dan kiriman debu (< 0,001 SOL) diabaikan.'],
   ['2026-12-21', 'Gerbang pool resmi + skor versi 3 (bedah brrrrrr: KUAT di MC $65K, 13 menit kemudian pembuat pool mencabut seluruh likuiditas ±491 SOL dalam satu transaksi). (1) Pool wajib dibuat otoritas pump.fun; pool buatan sendiri atau yang tidak terbaca tidak pernah dapat sinyal. (2) Data holder yang tidak terbaca tidak lagi dapat poin, dan maksimal SEDANG. (3) KUAT hanya kalau detektor dan Haiku sama-sama KUAT; Haiku bisa menurunkan label. (4) Likuiditas < $100 dicatat sebagai rug dan selalu dihitung gagal. (5) Tanda 👥 untuk wallet yang muncul di dua koin rug. Catatan: SATOSHI yang dulu dipakai menguji skor versi 2 ternyata rug dengan pola yang sama.'],
   ['2026-12-21', 'Paper trade milik Haiku (dompet virtual $1.000 terpisah dari punya pemilik): masuk otomatis saat Haiku memberi KUAT ($100) atau SEDANG ($50); keluar saat untung ≥ +50%, rugi ≤ −30%, atau 24 jam. Penilaian KUAT dari Haiku dikirim ke Telegram (pesan terpisah dari sinyal KUAT detektor). Hasilnya ikut dibaca di evaluasi harian Haiku.'],
   ['2026-12-21', 'Juri AI Claude Haiku 5.5 (halaman 📚 Learning Center): tiap koin bersinyal dinilai sekali (KUAT/SEDANG/LEMAH/DITOLAK + alasan). Label detektor & Telegram TIDAK berubah; penilaian Haiku dicatat terpisah untuk dibandingkan. Haiku tidak bisa menaikkan koin LEMAH versi detektor jadi KUAT. Evaluasi harian Haiku mulai 09.00 WIB; pelajaran baru hanya dipakai setelah disetujui pemilik.'],
@@ -66,7 +67,8 @@ export function rulesHtml() {
       `<b>Sumber SOL sama</b> (versi gratis bubble map): kurang dari ${c.holders.maxCluster} holder teratas yang diisi dari wallet yang sama.`,
       `<b>Wallet baru</b>: kurang dari ${c.holders.maxFreshWallets} dari 10 holder teratas yang wallet-nya baru (< 24 jam).`,
       c.holders.strict ? 'Mode <b>ketat</b>: koin yang gagal dicek tidak diberi sinyal.' : 'Mode <b>longgar</b> (belum ada RPC sendiri): kalau cek gagal 2x karena RPC publik menolak, sinyal tetap muncul (asal pool-nya sudah terbukti resmi) dengan tanda ⚠️ holder belum dicek.',
-      'Batasan: wallet yang sangat ramai (> 1.000 transaksi) tidak bisa dilacak sumbernya; RPC publik kadang sibuk sehingga cek tertunda.',
+      'Sumber dana diambil dari transfer SOL masuk pertama wallet. Bursa atau layanan yang sangat ramai tidak dihitung sebagai sumber yang sama.',
+      'Batasan: komplotan yang mengisi tiap wallet lewat bursa atau sumber berbeda tetap tidak terdeteksi; RPC publik kadang sibuk sehingga cek tertunda.',
     ]],
     ['4. Tingkat sinyal', [
       'Tahap ini adalah syarat lolos. Label akhir yang ditampilkan ada di bagian 4b.',

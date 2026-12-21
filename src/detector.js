@@ -11,6 +11,7 @@ import { createPaper } from './paper.js';
 import { createSmart } from './smart.js';
 import { discoverTrending } from './discover.js';
 import { checkHolders, makeRpc } from './holders.js';
+import { createOrigins } from './origins.js';
 import { createTelegram } from './telegram.js';
 import { createSmartCoins } from './smartcoins.js';
 import { createHaikuStore } from './haiku-store.js';
@@ -184,6 +185,7 @@ setTimeout(poll, 5000);
 
 // Cek holder (gratis, RPC Solana) untuk koin yang hampir bersinyal. Satu koin per giliran.
 const holderRpc = makeRpc();
+const origins = createOrigins(store.db); // sumber dana wallet, disimpan supaya tidak dicek berulang
 let checkingHolders = false;
 async function holderWorker() {
   if (checkingHolders || !config.holders?.enabled) return;
@@ -197,7 +199,7 @@ async function holderWorker() {
     smartHolderQueue.delete(mint);
     checkingHolders = true;
     try {
-      const h = await checkHolders(mint, pair, { rpc: holderRpc, suspects: config.suspectWallets });
+      const h = await checkHolders(mint, pair, { rpc: holderRpc, suspects: config.suspectWallets, origins });
       smartCoins.saveHolders(mint, h);
       log(`holders(smart) ${mint.slice(0, 6)} top10=${h.top10Pct}% dev=${h.devPct}% bundle=${h.bundleSize} cluster=${h.clusterSize}`);
     } catch (e) {
@@ -211,11 +213,11 @@ async function holderWorker() {
   c.needHolderCheck = false;
   try {
     const pair = c.snap?.pairAddress || '';
-    const h = await checkHolders(c.mint, pair, { rpc: holderRpc, suspects: config.suspectWallets });
+    const h = await checkHolders(c.mint, pair, { rpc: holderRpc, suspects: config.suspectWallets, origins });
     c.holders = h;
     c.holderFails = 0;
     if (h.poolOk === false) log(`[POOL PALSU] ${c.symbol} ${c.mint} ditolak: ${h.poolWhy}`);
-    else log(`holders ${c.symbol} pool=resmi sumber=${h.fundersKnown}/${h.holdersChecked} komplotan=${h.suspects} top10=${h.top10Pct}% max=${h.maxHolderPct}% dev=${h.devPct}% bundle=${h.bundleSize} cluster=${h.clusterSize} devFunded=${h.devFunded} fresh=${h.freshWallets}/${h.holdersChecked}`);
+    else log(`holders ${c.symbol} pool=resmi sumber=${h.fundersKnown}/${h.holdersChecked} umur=${h.agesKnown} slot=${h.slotsKnown} bursa=${h.serviceFunded} komplotan=${h.suspects} top10=${h.top10Pct}% max=${h.maxHolderPct}% dev=${h.devPct}% bundle=${h.bundleSize} cluster=${h.clusterSize} devFunded=${h.devFunded} fresh=${h.freshWallets}/${h.holdersChecked}`);
     if (c.snap) tracker.onSnapshot(c.mint, c.snap);
   } catch (e) {
     log('holders error', c.symbol, e?.message || e);
@@ -289,10 +291,14 @@ async function smartScan() {
 setInterval(smartScan, config.smartScanMs);
 setTimeout(smartScan, 15000);
 
+let lastOrigins = 0;
 setInterval(() => {
   for (const m of tracker.expire()) store.saveCoin(m);
   tracker.trimToLimit(config.maxActive);
   for (const m of tracker.all()) store.saveCoin(m);
+  const o = origins.stats();
+  if (o.deep + o.shallow !== lastOrigins) log(`origins: dalam=${o.deep} dangkal=${o.shallow} cache=${o.cache} kredit=${o.credits}${o.lastError ? ' last=' + o.lastError : ''}`);
+  lastOrigins = o.deep + o.shallow;
   store.saveStat(counters.graduated, counters.apiCalls, tracker.coins.size);
   log(`tick: graduated=${counters.graduated} discovered=${counters.discovered} apiCalls=${counters.apiCalls} watching=${tracker.coins.size} seen=${JSON.stringify(debugSeen)}`);
   counters = { graduated: 0, apiCalls: 0, discovered: 0 };

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { b58encode, parsePool, checkHolders, judgeHolders } from '../src/holders.js';
 import { createTracker } from '../src/tracker.js';
 import { config } from '../src/config.js';
+import { createOrigins, fromHistory } from '../src/origins.js';
 import { PUMPSWAP_PROGRAM, b58decode32, judgePool, officialPool, poolAuthority } from '../src/pool.js';
 import { scoreCoin } from '../src/score.js';
 import { toSnapshot } from '../src/dexscreener.js';
@@ -195,4 +196,49 @@ test('likuiditas dicabut: nilai dianggap nol & sinyal gagal; data likuiditas kos
   assert.equal(missing.rugged, false);
   assert.equal(missing.marketCapUsd, 159403);
   assert.equal(outcome({ signal_mcap: 72686, peak_mcap: 159403, peak_at: 1, low_mcap: 1, low_at: 2, rugged_at: 2 }), 'loss');
+});
+
+// ---- Asal-usul wallet ----
+const xfer = (from, to, lamports, blockTime = 1000) => ({ blockTime, meta: {}, transaction: { message: { accountKeys: [{ pubkey: from }], instructions: [{ program: 'system', parsed: { info: { source: from, destination: to, lamports } } }] } } });
+
+test('sumber dana: transfer masuk pertama yang bukan debu', () => {
+  const r = fromHistory('W', [xfer('spam', 'W', 10, 500), xfer('BOS', 'W', 2e9, 600), xfer('lain', 'W', 5e9, 700)]);
+  assert.deepEqual(r, { funder: 'BOS', createdAt: 500000 });
+});
+
+test('wallet aktif terbaca lewat Helius, hasil disimpan, dan gagal = kembali ke cara lama', async () => {
+  let calls = 0;
+  const o = createOrigins();
+  const rpc = async (m, p, opt) => { calls++; assert.equal(m, 'getTransactionsForAddress'); assert.ok(opt.heliusOnly); return { data: [xfer('BOS', p[0], 1e9)] }; };
+  assert.equal((await o.get(rpc, 'A')).funder, 'BOS');
+  await o.get(rpc, 'A');
+  assert.equal(calls, 1);
+  const methods = [];
+  const broken = async (m) => {
+    methods.push(m);
+    if (m === 'getTransactionsForAddress') throw new Error('not available');
+    if (m === 'getSignaturesForAddress') return Array.from({ length: 1000 }, () => ({ signature: 's', blockTime: 1 }));
+  };
+  const r = await o.get(broken, 'B');
+  assert.equal(r.funder, null);
+  assert.equal(r.createdAt, 1000); // wallet lama: pasti bukan wallet baru
+  await o.get(broken, 'C');
+  assert.equal(methods.filter((m) => m === 'getTransactionsForAddress').length, 1); // tidak dicoba terus
+});
+
+test('bursa ramai bukan komplotan, wallet pengisi biasa tetap komplotan', async () => {
+  const now = Date.now();
+  const holders = Array.from({ length: 10 }, (_, i) => ({ owner: 'w' + i, amt: 20 }));
+  for (const busy of [true, false]) {
+    const { rpc: base, MINT } = fakeRpc({ holders, funders: { w0: 'SRC', w1: 'SRC', w2: 'SRC' } });
+    const rpc = async (m, p) => {
+      if (m === 'getTransactionsForAddress') return { data: [xfer(Number(p[0].slice(1)) < 3 ? 'SRC' : 'f_' + p[0], p[0], 1e9)] };
+      if (m === 'getSignaturesForAddress' && p[0] === 'SRC') return Array.from({ length: busy ? 1000 : 12 }, (_, i) => ({ signature: 's', blockTime: Math.floor(now / 1000) - i }));
+      return base(m, p);
+    };
+    const h = await checkHolders(MINT, 'POOL', { rpc, now });
+    assert.equal(h.fundersKnown, 10);
+    assert.equal(h.clusterSize, busy ? 1 : 3);
+    assert.equal(judgeHolders(h, config.holders).some((b) => b.includes('diisi dari wallet yang sama')), !busy);
+  }
 });

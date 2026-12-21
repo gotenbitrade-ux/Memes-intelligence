@@ -11,6 +11,7 @@
 
 // RPC gratis: kalau satu sibuk/menolak, pindah ke yang lain. SOLANA_RPC (mis. Helius gratis) dipakai duluan.
 import { rpcFromEnv } from './rpc-url.js';
+import { createOrigins } from './origins.js';
 import { b58encode, judgePool, parsePool } from './pool.js';
 const DEFAULT_RPCS = [
   rpcFromEnv(process.env.HOLDER_RPC),
@@ -24,31 +25,33 @@ export function makeRpc(urls = DEFAULT_RPCS, { gapMs = 200, fetchImpl = fetch } 
   urls = [...new Set(Array.isArray(urls) ? urls : [urls])];
   let last = 0;
   let cur = 0; // RPC yang terakhir berhasil dipakai duluan
-  return async function rpc(method, params) {
+  return async function rpc(method, params, { heliusOnly = false } = {}) {
+    const list = heliusOnly ? urls.filter((u) => /helius/i.test(u)) : urls;
+    if (!list.length) throw new Error(`${method}: butuh RPC Helius`);
     const wait = last + gapMs - Date.now();
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
     last = Date.now();
     let lastErr = '';
-    for (let k = 0; k < urls.length * 2; k++) {
-      const i = (cur + k) % urls.length;
+    for (let k = 0; k < list.length * 2; k++) {
+      const i = heliusOnly ? k % list.length : (cur + k) % list.length;
       try {
-        const res = await fetchImpl(urls[i], {
+        const res = await fetchImpl(list[i], {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
         });
         if (res.status === 429 || res.status >= 500 || res.status === 403) {
-          lastErr = `HTTP ${res.status} ${new URL(urls[i]).host}`;
-          if (k >= urls.length - 1) await new Promise((r) => setTimeout(r, 1500));
+          lastErr = `HTTP ${res.status} ${new URL(list[i]).host}`;
+          if (k >= list.length - 1) await new Promise((r) => setTimeout(r, 1500));
           continue;
         }
         const j = await res.json();
         if (j.error) {
           // metode diblokir di RPC ini (mis. -32601/-32005): coba RPC lain
-          lastErr = `${new URL(urls[i]).host}: ${j.error.message || 'error'}`;
+          lastErr = `${new URL(list[i]).host}: ${j.error.message || 'error'}`;
           continue;
         }
-        cur = i;
+        if (!heliusOnly) cur = i;
         return j.result;
       } catch (e) {
         lastErr = String(e?.message || e);
@@ -56,24 +59,6 @@ export function makeRpc(urls = DEFAULT_RPCS, { gapMs = 200, fetchImpl = fetch } 
     }
     throw new Error(`${method}: semua RPC gagal (${lastErr})`);
   };
-}
-
-// Sumber SOL pertama sebuah wallet (siapa yang mengisinya). null kalau wallet terlalu ramai / tidak ketemu.
-async function firstFunder(rpc, owner) {
-  const sigs = await rpc('getSignaturesForAddress', [owner, { limit: 1000 }]);
-  if (!sigs?.length || sigs.length >= 1000) return { funder: null, createdAt: null };
-  const oldest = sigs[sigs.length - 1];
-  const createdAt = oldest.blockTime ? oldest.blockTime * 1000 : null;
-  const tx = await rpc('getTransaction', [oldest.signature, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0 }]);
-  const ins = [...(tx?.transaction?.message?.instructions || []), ...(tx?.meta?.innerInstructions || []).flatMap((x) => x.instructions || [])];
-  for (const i of ins) {
-    const info = i?.parsed?.info;
-    if (i?.program === 'system' && info?.destination === owner && info?.source && info.source !== owner) return { funder: info.source, createdAt };
-  }
-  // Tidak ada transfer masuk: anggap pembayar biaya transaksi sebagai sumber
-  const payer = tx?.transaction?.message?.accountKeys?.[0];
-  const payerKey = typeof payer === 'string' ? payer : payer?.pubkey;
-  return { funder: payerKey && payerKey !== owner ? payerKey : null, createdAt };
 }
 
 function maxGroup(values) {
@@ -84,7 +69,7 @@ function maxGroup(values) {
   return best;
 }
 
-export async function checkHolders(mint, pairAddress, { rpc = makeRpc(), now = Date.now(), suspects = [] } = {}) {
+export async function checkHolders(mint, pairAddress, { rpc = makeRpc(), now = Date.now(), suspects = [], origins = createOrigins() } = {}) {
   const supplyRes = await rpc('getTokenSupply', [mint]);
   const supply = Number(supplyRes?.value?.uiAmount) || 0;
   if (!supply) throw new Error('supply tidak terbaca');
@@ -98,14 +83,14 @@ export async function checkHolders(mint, pairAddress, { rpc = makeRpc(), now = D
   const gate = judgePool(mint, acc.value);
   if (!gate.ok) return { at: now, poolOk: false, poolWhy: gate.why, poolCreator: gate.pool?.creator || null, holdersChecked: 0 };
   try {
-    return await readHolders(mint, pairAddress, gate.pool, { rpc, now, suspects, supply });
+    return await readHolders(mint, pairAddress, gate.pool, { rpc, now, suspects, supply, origins });
   } catch (e) {
     e.poolOk = true; // pool sudah terbukti resmi, hanya data holder yang gagal terbaca
     throw e;
   }
 }
 
-async function readHolders(mint, pairAddress, pool, { rpc, now, suspects, supply }) {
+async function readHolders(mint, pairAddress, pool, { rpc, now, suspects, supply, origins }) {
 
   const largest = (await rpc('getTokenLargestAccounts', [mint]))?.value || [];
   const accs = largest.filter((a) => a.address !== pool?.poolBaseTokenAccount);
@@ -144,13 +129,20 @@ async function readHolders(mint, pairAddress, pool, { rpc, now, suspects, supply
   let freshWallets = 0;
   for (const h of top) {
     try {
-      const f = await firstFunder(rpc, h.owner);
+      const f = await origins.get(rpc, h.owner, now);
       funders.push(f.funder);
       if (f.createdAt) agesKnown++;
       if (f.createdAt && now - f.createdAt < 24 * 3600e3) freshWallets++;
     } catch {
       funders.push(null);
     }
+  }
+  // Sumber yang mengisi >= 2 holder: bursa/layanan ramai tidak dihitung sebagai satu komplotan
+  const services = new Set();
+  for (const f of new Set(funders.filter((x, i) => x && funders.indexOf(x) !== i))) {
+    try {
+      if (await origins.isService(rpc, f, now)) services.add(f);
+    } catch {}
   }
   const devFunded = pool?.coinCreator ? funders.filter((f) => f === pool.coinCreator).length : 0;
 
@@ -168,7 +160,8 @@ async function readHolders(mint, pairAddress, pool, { rpc, now, suspects, supply
     devPct: devPct == null ? null : round(devPct),
     dev: pool?.coinCreator || null,
     bundleSize: maxGroup(firstSlots),
-    clusterSize: maxGroup(funders),
+    clusterSize: maxGroup(funders.filter((f) => !services.has(f))),
+    serviceFunded: funders.filter((f) => services.has(f)).length,
     devFunded,
     freshWallets,
   };
