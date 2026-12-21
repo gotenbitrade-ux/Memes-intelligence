@@ -17,6 +17,7 @@ export function createOrigins(db = null, { dailyCredits = 15000 } = {}) {
   let day = '';
   let used = 0;
   let pausedUntil = 0;
+  let fails = 0;
   const stats = { cache: 0, deep: 0, shallow: 0, lastError: '' };
 
   const budgetOk = (now) => {
@@ -35,15 +36,16 @@ export function createOrigins(db = null, { dailyCredits = 15000 } = {}) {
     if (budgetOk(now)) {
       try {
         const res = await rpc('getTransactionsForAddress', [owner, {
-          transactionDetails: 'full', sortOrder: 'asc', limit: 20, encoding: 'jsonParsed', maxSupportedTransactionVersion: 0,
+          transactionDetails: 'full', sortOrder: 'asc', limit: 20, encoding: 'jsonParsed', maxSupportedTransactionVersion: 1,
         }], { heliusOnly: true });
         used += 10;
+        fails = 0;
         r = fromHistory(owner, res?.data || []);
         if (r) stats.deep++;
       } catch (e) {
         stats.lastError = String(e?.message || e).slice(0, 160);
-        // Metode ditolak: jangan dicoba terus, istirahat 10 menit dan pakai cara lama
-        if (!/429/.test(stats.lastError)) pausedUntil = now + 10 * 60000;
+        // Satu wallet gagal tidak menghentikan yang lain. Gagal 5x beruntun = metodenya bermasalah: istirahat 10 menit.
+        if (++fails >= 5) { pausedUntil = now + 10 * 60000; fails = 0; }
       }
     }
     if (!r) {
@@ -109,7 +111,7 @@ async function shallow(rpc, owner) {
   const createdAt = oldest.blockTime ? oldest.blockTime * 1000 : null;
   // 1.000 transaksi: awalnya tidak kelihatan. Umur hanya pasti kalau transaksi ke-1.000 sudah > 24 jam.
   if (sigs.length >= 1000) return { funder: null, createdAt: createdAt && Date.now() - createdAt > DAY ? createdAt : null };
-  const tx = await rpc('getTransaction', [oldest.signature, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0 }]);
+  const tx = await rpc('getTransaction', [oldest.signature, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 1 }]);
   const t = incoming(tx, owner)[0];
   const payer = payerOf(tx);
   return { funder: t?.source || (payer && payer !== owner ? payer : null), createdAt };

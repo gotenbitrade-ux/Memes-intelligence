@@ -222,8 +222,10 @@ test('wallet aktif terbaca lewat Helius, hasil disimpan, dan gagal = kembali ke 
   const r = await o.get(broken, 'B');
   assert.equal(r.funder, null);
   assert.equal(r.createdAt, 1000); // wallet lama: pasti bukan wallet baru
-  await o.get(broken, 'C');
-  assert.equal(methods.filter((m) => m === 'getTransactionsForAddress').length, 1); // tidak dicoba terus
+  assert.equal((await o.get(rpc, 'D')).funder, 'BOS'); // satu kegagalan tidak menghentikan wallet lain
+  methods.length = 0;
+  for (let i = 0; i < 8; i++) await o.get(broken, 'X' + i);
+  assert.equal(methods.filter((m) => m === 'getTransactionsForAddress').length, 5); // gagal beruntun: berhenti dulu
 });
 
 test('bursa ramai bukan komplotan, wallet pengisi biasa tetap komplotan', async () => {
