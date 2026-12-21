@@ -34,13 +34,16 @@ export function createSmart(db) {
   if (!hcols.has('baseline')) db.exec('ALTER TABLE smart_holdings ADD COLUMN baseline INTEGER DEFAULT 0');
   // notified_at = kapan pembelian ini dikirim ke Telegram; notify = kapan notifikasi wallet dinyalakan pemilik (0 = mati, bawaan)
   if (!hcols.has('notified_at')) db.exec('ALTER TABLE smart_holdings ADD COLUMN notified_at INTEGER');
+  // transfer_amount = jumlah token yang terbukti kiriman (bukan beli); diperiksa lagi hanya kalau jumlahnya bertambah
+  if (!hcols.has('transfer_amount')) db.exec('ALTER TABLE smart_holdings ADD COLUMN transfer_amount REAL');
   if (!cols.has('notify')) db.exec('ALTER TABLE smart_wallets ADD COLUMN notify INTEGER DEFAULT 0');
   const q = {
     pending: db.prepare(`SELECT h.mint, h.wallet, h.first_seen, h.amount, w.username FROM smart_holdings h
       JOIN smart_wallets w ON w.address = h.wallet
-      WHERE h.baseline = 0 AND h.holding = 1 AND h.notified_at IS NULL AND h.first_seen >= ? AND w.notify > 0 AND h.first_seen >= w.notify AND h.mint LIKE '%pump'
+      WHERE h.baseline = 0 AND h.holding = 1 AND h.notified_at IS NULL AND h.amount > COALESCE(h.transfer_amount, 0) AND h.first_seen >= ? AND w.notify > 0 AND h.first_seen >= w.notify AND h.mint LIKE '%pump'
       ORDER BY h.first_seen`),
     notified: db.prepare('UPDATE smart_holdings SET notified_at = ? WHERE wallet = ? AND mint = ?'),
+    transfer: db.prepare('UPDATE smart_holdings SET transfer_amount = ? WHERE wallet = ? AND mint = ?'),
     setNotify: db.prepare('UPDATE smart_wallets SET notify = ? WHERE address = ?'),
     add: db.prepare('INSERT INTO smart_wallets (address, username, added_at) VALUES (?, ?, ?) ON CONFLICT(address) DO UPDATE SET username = excluded.username'),
     remove: db.prepare('DELETE FROM smart_wallets WHERE address = ?'),
@@ -101,6 +104,7 @@ export function createSmart(db) {
   function markNotified(mint, wallets, at = Date.now()) {
     for (const w of wallets) q.notified.run(at, w, mint);
   }
+  const markTransfer = (mint, wallet, amount) => q.transfer.run(amount, wallet, mint);
   const setNotify = (address, on) => q.setNotify.run(on ? Date.now() : 0, address).changes > 0;
   // Semua smart money yang sekarang memegang satu koin
   const holdersOf = (mint) => q.forMints.all(JSON.stringify([mint])).filter((r) => r.holding);
@@ -141,7 +145,7 @@ export function createSmart(db) {
     return { wallets: wallets.length, hits };
   }
 
-  return { add, remove, list, attach, scan, recentBuys, pendingNotify, markNotified, setNotify, holdersOf };
+  return { add, remove, list, attach, scan, recentBuys, pendingNotify, markNotified, markTransfer, setNotify, holdersOf };
 }
 
 // Semua token yang dipegang satu wallet: Map mint -> jumlah

@@ -156,7 +156,7 @@ export function formatHaiku(m, d, siteUrl = '') {
 // Contoh untuk /tes (bukan pembelian asli)
 const SMART_SAMPLE = () => ({
   mint: 'CONTOH', verdict: 'lolos', tier: 'sedang', bad: [], warn: [],
-  buyers: [{ wallet: 'CONTOH', username: 'Contoh wallet', usd: 850, first_seen: Date.now() - 60000 }], holdersNow: [],
+  buyers: [{ wallet: 'CONTOH', username: 'Contoh wallet', usd: 850, paid: '6.2 SOL', first_seen: Date.now() - 60000 }], holdersNow: [],
   snap: { symbol: 'TES', name: 'Contoh notifikasi (bukan pembelian asli)', dexId: 'pumpswap', pairCreatedAt: Date.now() - 95 * 60000, marketCapUsd: 97344, liquidityUsd: 20896, volume1hUsd: 54000, buys5m: 120, sells5m: 85, priceChange5m: 4, priceChange1h: 22, priceUsd: 0.0000973, pairUrl: 'https://dexscreener.com/solana' },
   holders: { poolOk: true, top10Pct: 18.2, devPct: 0, bundleSize: 1, clusterSize: 1 },
 });
@@ -176,7 +176,7 @@ export function formatSmartBuy({ mint, snap: s, holders: h, buyers, holdersNow =
     `🧠 <b>SMART MONEY BELI</b> · ${esc(s.symbol)}`,
     esc(s.name),
     ``,
-    ...buyers.map((b) => `👤 <a href="https://pump.fun/profile/${b.wallet}">${who(b)}</a> pegang ±${usd(b.usd)}`),
+    ...buyers.map((b) => `👤 <a href="https://pump.fun/profile/${b.wallet}">${who(b)}</a>${b.paid ? ` beli ${esc(b.paid)} ·` : ''} pegang ±${usd(b.usd)}`),
     others.length ? `👥 Sudah pegang juga: ${others.map(who).join(', ')}` : null,
     ``,
     `<b>${verdictText}</b>`,

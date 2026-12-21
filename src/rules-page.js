@@ -4,6 +4,7 @@
 import { config as c } from './config.js';
 
 export const CHANGELOG = [
+  ['2026-12-21', 'Notifikasi smart money memeriksa transaksinya dulu: hanya dikirim kalau wallet itu membayar (SOL/stablecoin/token lain). Token kiriman orang, airdrop, dan spam tidak dikirim.'],
   ['2026-12-21', 'Telegram saat smart money yang dinyalakan pemilik (🔔) membeli koin pump.fun baru, lengkap dengan detail koin dan putusan saringan. Bawaannya mati untuk semua wallet. Label dan syarat sinyal tidak berubah.'],
   ['2026-12-21', 'Pelonggaran sedikit (permintaan pemilik, sinyal terlalu jarang): umur minimal sejak lulus 30 → 20 menit, MC minimal $60K → $45K, likuiditas minimal $20K → $15K. Batas baru masih di atas koin gagal 20 Des (MC $28–40K, likuiditas ±$10K). Gerbang keamanan tidak diubah: pool resmi pump.fun, honeypot, cek holder (bundle, dev, komplotan), juri Haiku untuk KUAT. Dievaluasi lagi 24 Des.'],
   ['2026-12-21', 'Haiku boleh menilai ulang satu kali per koin, hanya kalau detektor memberi KUAT dan keadaannya berubah sejak penilaian pertama (dulu belum KUAT, atau data holder sekarang lebih lengkap), minimal 5 menit setelahnya. Alasan: Cheese tertahan di SEDANG karena dinilai saat sumber dana baru terbaca 1/10. Penilaian pertama tetap tersimpan di jurnal.'],
@@ -92,7 +93,7 @@ export function rulesHtml() {
       '🔴 <b>BAHAYA</b>: honeypot, gagal cek holder (top 10, holder terbesar, dev, bundle, sumber SOL sama, wallet baru), atau sudah dikeluarkan detektor.',
       `🟡 <b>WASPADA</b>: masih di bonding curve, MC < ${usd(c.minMcapForSignal)}, likuiditas < ${usd(c.minLiquidityForSignal)}, 5 menit terakhir lebih banyak jual, harga 1 jam turun ≥ 30%, atau holder belum dicek.`,
       '🟢 <b>LOLOS</b>: tidak ada tanda bahaya/waspada; diberi label KUAT/SEDANG/LEMAH dengan skor yang sama seperti detektor.',
-      `📲 Pembelian baru oleh wallet yang 🔔-nya dinyalakan dikirim ke Telegram, sekali per wallet per koin, termasuk yang WASPADA/BAHAYA (putusannya tertulis di pesan). Nilai di bawah $${c.smartNotify.minUsd} dilewati karena sering berupa token kiriman spam.`,
+      `📲 Pembelian baru oleh wallet yang 🔔-nya dinyalakan dikirim ke Telegram, sekali per wallet per koin, termasuk yang WASPADA/BAHAYA (putusannya tertulis di pesan). Nilai di bawah $${c.smartNotify.minUsd} dilewati karena sering berupa token kiriman spam. Token yang dikirim orang lain (wallet tidak membayar apa pun) juga tidak dikirim, berapa pun nilainya.`,
     ]],
     ['5. Tanda waspada di daftar koin', [
       '🤖 <b>bot</b>: transaksi banyak tapi receh. Koin ini disembunyikan.',
