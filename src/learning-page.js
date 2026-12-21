@@ -69,7 +69,7 @@ function journalCard(j, cfg) {
   const flags = j.red_flags.length ? `<div class="flags">${j.red_flags.map((f) => `<span>${esc(f)}</span>`).join('')}</div>` : '';
   return `<article class="j ${kind}" data-k="${kind}">
     <div class="jh"><div class="im">${img}</div>
-      <div class="who"><b>${esc(j.symbol || '?')}</b><small>${esc(j.name || '')} · ${when(j.decided_at)}</small></div>
+      <div class="who"><b>${esc(j.symbol || '?')}</b><small>${esc(j.name || '')} · ${when(j.decided_at)}${j.again ? ' · 🔁 penilaian ulang' : ''}</small></div>
       <span class="pill ${lc}">${lab}</span></div>
     <div class="kv">
       <div><span>MC saat dinilai</span><b>${usd(j.mcap)}</b></div>
@@ -114,7 +114,7 @@ export function learningHtml({ cfg, usage, metrics, lessons, reports, journal, o
     ? `<span class="pill d">⏸️ Belum aktif</span><p class="note">Haiku menyala setelah <b>ANTHROPIC_API_KEY</b> diisi di Variables server (Railway). Jangan tempel key di chat atau di kode.</p>`
     : overBudget
       ? `<span class="pill y">🛑 Berhenti otomatis</span><p class="note">Batas harian tercapai. Haiku istirahat sampai 00.00 WIB; detektor tetap jalan tanpa juri. Kalau ini sering terjadi, cek apakah ada bug di detektor.</p>`
-      : `<span class="pill g">🟢 Aktif</span><p class="note">Menilai koin yang lolos syarat angka detektor. Satu koin dinilai satu kali.</p>`;
+      : `<span class="pill g">🟢 Aktif</span><p class="note">Menilai koin yang lolos syarat angka detektor. Satu koin dinilai satu kali, plus maksimal satu penilaian ulang kalau detektor naik ke KUAT dengan data lebih lengkap.</p>`;
   const passedN = journal.filter((j) => PASSED.has(j.verdict)).length;
   const missedN = journal.filter((j) => !PASSED.has(j.verdict) && j.mult >= cfg.missedMult).length;
   const costRows = usage.days.length
@@ -217,7 +217,7 @@ ${haikuPaperSection(hp, cfg)}
 </section>
 
 <section>
-  <h2>📝 Jurnal keputusan <small>${journal.length} koin</small></h2>
+  <h2>📝 Jurnal keputusan <small>${journal.length} penilaian</small></h2>
   <div class="filters">
     <button class="on" data-f="">Semua <small>${journal.length}</small></button>
     <button data-f="lolos">Diloloskan <small>${passedN}</small></button>

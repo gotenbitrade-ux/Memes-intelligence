@@ -15,7 +15,7 @@ import { createOrigins } from './origins.js';
 import { createTelegram } from './telegram.js';
 import { createSmartCoins } from './smartcoins.js';
 import { createHaikuStore } from './haiku-store.js';
-import { createJudge } from './haiku.js';
+import { createJudge, rejudgeInfo } from './haiku.js';
 import { createHaikuPaper } from './haiku-paper.js';
 
 const store = openDb(config.dbPath);
@@ -162,6 +162,10 @@ async function poll() {
           store.trackSignal(m);
           // Juri AI: tiap koin bersinyal dinilai Haiku satu kali (tidak menunggu, tidak menghambat detektor)
           if (judge.enabled && c.status !== 'watching' && !haiku.hasJudged(mint)) judge.judge(m, smart.attach([{ mint }])[0]?.smart || []);
+          // Penilaian ulang (maks satu kali): detektor KUAT dengan data lebih lengkap, tapi label tertahan penilaian lama
+          else if (judge.enabled && c.status !== 'watching' && c.aiVerdict && c.aiVerdict !== 'kuat' && haiku.canRejudge(mint, rejudgeInfo(m))) {
+            judge.judge(m, smart.attach([{ mint }])[0]?.smart || [], { again: true });
+          }
           if (m.tier === 'kuat') telegram.notifySignal(m, SITE_URL).catch((e) => log('telegram error', e?.message || e));
         } else if (!c) {
           // Koin sudah tidak dipantau tapi pernah bersinyal: hasilnya tetap diikuti 24 jam lagi

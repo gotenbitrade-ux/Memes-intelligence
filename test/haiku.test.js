@@ -174,3 +174,44 @@ test('juri memanggil onDecision setelah menilai', async () => {
   await j.judge(coin);
   assert.deepEqual(seen, [['Kpump', 'kuat', 'ok']]);
 });
+
+test('penilaian ulang: hanya sekali, hanya kalau detektor KUAT dengan keadaan baru, jurnal pertama utuh', async () => {
+  const c = { ...config.haiku, enabled: true };
+  const h = createHaikuStore(new DatabaseSync(':memory:'), c);
+  const t0 = Date.now() - 30 * 60000;
+  h.record({ mint: 'Cpump', symbol: 'C', verdict: 'sedang', reason: 'awal', detectorTier: 'kuat', mcap: 80000, fundersKnown: 1 }, t0);
+  const kuat = (fundersKnown) => ({ detectorTier: 'kuat', fundersKnown });
+  assert.equal(h.canRejudge('Cpump', { detectorTier: 'sedang', fundersKnown: 10 }), false); // detektor belum KUAT
+  assert.equal(h.canRejudge('Cpump', kuat(1)), false); // data tidak bertambah
+  assert.equal(h.canRejudge('Cpump', kuat(10), t0 + 60000), false); // terlalu cepat
+  assert.equal(h.canRejudge('Cpump', kuat(10)), true);
+  assert.equal(h.canRejudge('Lain', kuat(10)), false); // belum pernah dinilai
+
+  const api = fakeApi('{"label":"kuat","setup":"s","alasan":"data lengkap"}');
+  const seen = [];
+  const j = createJudge({ store: h, cfg: c, apiKey: 'x', fetchImpl: api, log: () => {}, onDecision: async (m, d) => seen.push(d.verdict) });
+  const m = { ...coin, mint: 'Cpump', tier: 'sedang', detectorTier: 'kuat', marketCapUsd: 200000, signalAt: Date.now() - 3 * 3600e3, holders: { top10Pct: 14, fundersKnown: 10 } };
+  assert.equal(await j.judge(m), null); // penilaian biasa tetap sekali
+  assert.equal(await j.judge(m, [], { again: true }), 'kuat');
+  assert.equal(await j.judge(m, [], { again: true }), null);
+  assert.equal(api.calls.length, 1);
+  assert.ok(api.calls[0].system.includes('PENILAIAN ULANG'));
+  assert.ok(api.calls[0].messages[0].content.includes('penilaian_pertamamu'));
+  assert.deepEqual(seen, ['kuat']);
+  assert.equal(h.verdictOf('Cpump'), 'kuat');
+  const rows = h.journal();
+  assert.deepEqual(rows.map((r) => [r.again, r.verdict, r.mcap]), [[1, 'kuat', 200000], [0, 'sedang', 80000]]);
+  h.track('Cpump', 100000);
+  assert.deepEqual(h.journal().map((r) => r.outcome), ['loss', 'open']); // hasil dihitung dari MC masing-masing
+});
+
+test('penilaian ulang ikut batas harian', async () => {
+  const c = { ...config.haiku, enabled: true, maxCallsPerDay: 1 };
+  const h = createHaikuStore(new DatabaseSync(':memory:'), c);
+  h.record({ mint: 'Bpump', verdict: 'lemah', detectorTier: 'lemah', mcap: 1000 }, Date.now() - 3600e3);
+  h.logUsage('juri', 1, 1);
+  const api = fakeApi('{"label":"kuat"}');
+  const j = createJudge({ store: h, cfg: c, apiKey: 'x', fetchImpl: api, log: () => {} });
+  assert.equal(await j.judge({ ...coin, mint: 'Bpump', detectorTier: 'kuat', holders: { fundersKnown: 9 } }, [], { again: true }), null);
+  assert.equal(api.calls.length, 0);
+});

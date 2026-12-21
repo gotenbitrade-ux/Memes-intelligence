@@ -244,3 +244,16 @@ test('bursa ramai bukan komplotan, wallet pengisi biasa tetap komplotan', async 
     assert.equal(judgeHolders(h, config.holders).some((b) => b.includes('diisi dari wallet yang sama')), !busy);
   }
 });
+
+test('penilaian ulang KUAT mengangkat label yang tadinya tertahan', () => {
+  const t = createTracker({ ...config, minAgeMinForSignal: 0, requireAiForKuat: true });
+  t.onMigration({ mint: 'Rpump' }, 0);
+  const c = t.coins.get('Rpump');
+  c.holders = { ...READ, at: 1, top10Pct: 10, maxHolderPct: 2, devPct: 0, bundleSize: 1, clusterSize: 1, devFunded: 0, freshWallets: 0 };
+  t.onSnapshot('Rpump', { buys5m: 300, sells5m: 100, volume5mUsd: 83699, volume1hUsd: 300000, liquidityUsd: 50000, priceChange5m: 9, marketCapUsd: 80000 }, 2);
+  t.setAiVerdict('Rpump', 'sedang', 3);
+  assert.equal(c.tier, 'sedang');
+  t.setAiVerdict('Rpump', 'kuat', 4);
+  assert.equal(c.tier, 'kuat');
+  assert.equal(c.bestTier, 'kuat');
+});
