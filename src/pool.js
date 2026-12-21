@@ -78,12 +78,55 @@ export const poolAuthority = (mint) => findPda([Buffer.from('pool-authority'), b
 export const officialPool = (mint, quote = 'So11111111111111111111111111111111111111112') =>
   findPda([Buffer.from('pool'), Buffer.from([0, 0]), b58decode32(poolAuthority(mint)), b58decode32(mint), b58decode32(quote)], PUMPSWAP_PROGRAM);
 
-// Akun pool PumpSwap: creator di offset 11, base_mint 43, pool_base_token_account 139, coin_creator 211.
+// Akun pool PumpSwap: creator di offset 11, base_mint 43, quote_mint 75, lp_mint 107,
+// pool_base_token_account 139, pool_quote_token_account 171, lp_supply (u64) 203, coin_creator 211.
 export function parsePool(base64) {
   const buf = Buffer.from(base64, 'base64');
   if (buf.length < 243) return null;
   const key = (o) => b58encode(buf.subarray(o, o + 32));
-  return { creator: key(11), baseMint: key(43), poolBaseTokenAccount: key(139), coinCreator: key(211) };
+  return {
+    creator: key(11), baseMint: key(43), quoteMint: key(75), lpMint: key(107),
+    poolBaseTokenAccount: key(139), poolQuoteTokenAccount: key(171),
+    lpSupplyRaw: buf.readBigUInt64LE(203).toString(), coinCreator: key(211),
+  };
+}
+
+// CEK LIKUIDITAS (token LP): siapa yang bisa menarik likuiditas pool ini?
+// Penarikan likuiditas memakai token LP. Kalau token LP sudah dibakar, atau dipegang program pump.fun
+// (otoritas pool) dan bukan wallet, likuiditas tidak bisa ditarik siapa pun. Kalau ada wallet yang
+// memegang bagian besar token LP, wallet itu bisa mencabut likuiditas kapan saja.
+// Porsi dihitung terhadap lp_supply di akun pool (angka yang dipakai PumpSwap saat penarikan).
+export const INCINERATOR = '1nc1nerator11111111111111111111111111111111';
+
+export async function checkLp(mint, pairAddress, pool, rpc) {
+  if (!pool?.lpMint) return { lpStatus: 'tidak terbaca', lpWhy: 'alamat token LP tidak ada di akun pool' };
+  try {
+    const sup = (await rpc('getTokenSupply', [pool.lpMint]))?.value;
+    if (!sup) return { lpStatus: 'tidak terbaca', lpWhy: 'supply token LP tidak terbaca' };
+    const circulating = BigInt(sup.amount ?? 0);
+    const field = BigInt(pool.lpSupplyRaw || 0);
+    const total = field > circulating ? field : circulating;
+    if (circulating === 0n) return { lpStatus: 'aman', lpWhy: 'token LP sudah dibakar semua', lpWalletPct: 0, lpBurnedPct: 100 };
+    const largest = (await rpc('getTokenLargestAccounts', [pool.lpMint]))?.value || [];
+    const infos = largest.length ? (await rpc('getMultipleAccounts', [largest.map((a) => a.address), { encoding: 'jsonParsed' }]))?.value || [] : [];
+    const safeOwners = new Set([poolAuthority(mint), pairAddress, INCINERATOR]);
+    let walletRaw = 0n;
+    let topWalletRaw = 0n;
+    let topWallet = null;
+    for (let i = 0; i < largest.length; i++) {
+      const owner = infos[i]?.data?.parsed?.info?.owner || null;
+      if (!owner) return { lpStatus: 'tidak terbaca', lpWhy: 'pemilik token LP tidak terbaca' };
+      if (safeOwners.has(owner)) continue;
+      const amt = BigInt(largest[i].amount ?? 0);
+      walletRaw += amt;
+      if (amt > topWalletRaw) { topWalletRaw = amt; topWallet = owner; }
+    }
+    const pct = (x) => (total > 0n ? Number((x * 10000n) / total) / 100 : 0);
+    const lpBurnedPct = total > 0n ? Math.max(0, 100 - pct(circulating)) : 0;
+    return { lpStatus: 'diperiksa', lpWalletPct: pct(walletRaw), lpTopWalletPct: pct(topWalletRaw), lpTopWallet: topWallet, lpBurnedPct };
+  } catch (e) {
+    return { lpStatus: 'tidak terbaca', lpWhy: String(e?.message || e).slice(0, 120) };
+  }
 }
 
 // Hasil: { ok, why, pool }. ok = false kalau pool-nya bukan pool resmi pump.fun.

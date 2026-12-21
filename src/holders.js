@@ -12,7 +12,7 @@
 // RPC gratis: kalau satu sibuk/menolak, pindah ke yang lain. SOLANA_RPC (mis. Helius gratis) dipakai duluan.
 import { rpcFromEnv } from './rpc-url.js';
 import { createOrigins } from './origins.js';
-import { b58encode, judgePool, parsePool } from './pool.js';
+import { b58encode, checkLp, judgePool, parsePool } from './pool.js';
 const DEFAULT_RPCS = [
   rpcFromEnv(process.env.HOLDER_RPC),
   rpcFromEnv(process.env.SOLANA_RPC),
@@ -82,13 +82,19 @@ export async function checkHolders(mint, pairAddress, { rpc = makeRpc(), now = D
   if (!acc?.value) throw new Error('akun pool tidak terbaca');
   const gate = judgePool(mint, acc.value);
   if (!gate.ok) return { at: now, poolOk: false, poolWhy: gate.why, poolCreator: gate.pool?.creator || null, holdersChecked: 0 };
+  // Cek likuiditas: siapa yang memegang token LP (dibakar / program pump.fun / wallet)
+  const lp = await checkLp(mint, pairAddress, gate.pool, rpc);
+  if (lp.lpStatus === 'diperiksa') lp.lpStatus = lp.lpWalletPct >= LP_WALLET_LIMIT ? 'bahaya' : 'aman';
   try {
-    return await readHolders(mint, pairAddress, gate.pool, { rpc, now, suspects, supply, origins });
+    return { ...(await readHolders(mint, pairAddress, gate.pool, { rpc, now, suspects, supply, origins })), ...lp };
   } catch (e) {
     e.poolOk = true; // pool sudah terbukti resmi, hanya data holder yang gagal terbaca
     throw e;
   }
 }
+
+// Wallet (bukan program/pembakaran) yang memegang >= 10% token LP bisa mencabut likuiditas berarti
+export const LP_WALLET_LIMIT = 10;
 
 async function readHolders(mint, pairAddress, pool, { rpc, now, suspects, supply, origins }) {
 
@@ -173,6 +179,8 @@ export function judgeHolders(h, cfg) {
   if (!h) return ['belum dicek'];
   if (h.poolOk === false) return [`bukan pool resmi pump.fun: ${h.poolWhy || 'tidak cocok'}`];
   if (h.unchecked) return [];
+  // Likuiditas bisa ditarik wallet = sama bahayanya dengan pool palsu
+  if (h.lpStatus === 'bahaya') bad.push(`${h.lpWalletPct}% token LP dipegang wallet, likuiditas bisa ditarik`);
   if (h.top10Pct > cfg.maxTop10Pct) bad.push(`top 10 pegang ${h.top10Pct}%`);
   if (cfg.minTop10Pct != null && h.holdersChecked >= 5 && h.top10Pct < cfg.minTop10Pct) bad.push(`sebaran holder tidak wajar (top 10 cuma ${h.top10Pct}%)`);
   if (h.maxHolderPct > cfg.maxSingleHolderPct) bad.push(`1 wallet pegang ${h.maxHolderPct}%`);

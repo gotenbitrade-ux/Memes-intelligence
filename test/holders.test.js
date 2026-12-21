@@ -9,7 +9,7 @@ import { scoreCoin } from '../src/score.js';
 import { toSnapshot } from '../src/dexscreener.js';
 import { outcome } from '../src/evaluate.js';
 
-const READ = { poolOk: true, holdersChecked: 10, fundersKnown: 10, slotsKnown: 10, agesKnown: 10 };
+const READ = { poolOk: true, holdersChecked: 10, fundersKnown: 10, slotsKnown: 10, agesKnown: 10, lpStatus: 'aman' };
 
 test('base58 & baca akun pool PumpSwap', () => {
   assert.equal(b58encode(new Uint8Array(32)), '1'.repeat(32));
@@ -283,4 +283,61 @@ test('skor v4: koin muda dengan holder terlalu rata paling tinggi SEDANG walau s
   const r = scoreCoin(s, { level: 'strong', trend1h: true, holders: h, ageMin: 30 });
   assert.equal(r.tier, 'sedang');
   assert.ok(r.score >= 70); // skornya sendiri cukup untuk KUAT, tapi ditahan di SEDANG
+});
+
+// ---- Cek likuiditas: siapa yang memegang token LP (22 Des 2026) ----
+test('cek likuiditas: LP dibakar / dipegang program = aman, dipegang wallet = bahaya, gagal baca = tidak terbaca', async () => {
+  const { checkLp, poolAuthority: auth, INCINERATOR } = await import('../src/pool.js');
+  const { LP_WALLET_LIMIT } = await import('../src/holders.js');
+  const MINT = 'Ciy5Y1DWDg5Xh8wEUkzzd6fzKih37Eye5LHvLGAepump';
+  const pool = { lpMint: 'LPMINT', lpSupplyRaw: '1000000' };
+  const lpRpc = (supply, accounts) => async (method, params) => {
+    if (method === 'getTokenSupply') return { value: { amount: String(supply), decimals: 9 } };
+    if (method === 'getTokenLargestAccounts') return { value: accounts.map((a, i) => ({ address: 'lp' + i, amount: String(a.amt) })) };
+    if (method === 'getMultipleAccounts') return { value: params[0].map((x) => ({ data: { parsed: { info: { owner: accounts[Number(x.slice(2))].owner } } } })) };
+  };
+  // Semua token LP dibakar
+  assert.equal((await checkLp(MINT, 'POOL', pool, lpRpc(0, []))).lpStatus, 'aman');
+  // Dipegang otoritas pool pump.fun dan alamat pembakaran: tidak ada wallet yang bisa menarik
+  const prog = await checkLp(MINT, 'POOL', pool, lpRpc(1000000, [{ owner: auth(MINT), amt: 900000 }, { owner: INCINERATOR, amt: 100000 }]));
+  assert.equal(prog.lpStatus, 'diperiksa');
+  assert.equal(prog.lpWalletPct, 0);
+  // Satu wallet pegang 60% token LP
+  const w = await checkLp(MINT, 'POOL', pool, lpRpc(1000000, [{ owner: 'WalletJahat', amt: 600000 }, { owner: auth(MINT), amt: 400000 }]));
+  assert.equal(w.lpWalletPct, 60);
+  assert.equal(w.lpTopWallet, 'WalletJahat');
+  assert.ok(w.lpWalletPct >= LP_WALLET_LIMIT);
+  // Sisa kecil di wallet setelah sebagian besar dibakar: dihitung terhadap lp_supply pool, jadi kecil
+  const sisa = await checkLp(MINT, 'POOL', pool, lpRpc(20000, [{ owner: 'W', amt: 20000 }]));
+  assert.equal(sisa.lpWalletPct, 2);
+  assert.equal(sisa.lpBurnedPct, 98);
+  // RPC gagal: tidak terbaca (bukan dianggap aman)
+  const fail = await checkLp(MINT, 'POOL', pool, async () => { throw new Error('rpc mati'); });
+  assert.equal(fail.lpStatus, 'tidak terbaca');
+});
+
+test('cek likuiditas: LP bahaya = tidak bersinyal; LP belum terbaca = paling tinggi SEDANG', async () => {
+  const { scoreCoin } = await import('../src/score.js');
+  const s = { buys5m: 150, sells5m: 30, volume5mUsd: 15000, liquidityUsd: 60000, priceChange5m: 8 };
+  const good = { ...READ, top10Pct: 12, maxHolderPct: 2, bundleSize: 1, clusterSize: 1, devPct: 0, freshWallets: 1, devFunded: 0 };
+  assert.equal(scoreCoin(s, { level: 'strong', holders: good }).tier, 'kuat');
+  assert.equal(scoreCoin(s, { level: 'strong', holders: { ...good, lpStatus: 'tidak terbaca' } }).tier, 'sedang');
+  assert.deepEqual(judgeHolders(good, config.holders), []);
+  const bad = judgeHolders({ ...good, lpStatus: 'bahaya', lpWalletPct: 60 }, config.holders);
+  assert.ok(bad.some((b) => b.includes('token LP dipegang wallet')));
+  // Di tracker: koin dengan LP bahaya ditahan (tidak bersinyal)
+  const t = createTracker({ ...config, minAgeMinForSignal: 0, minMcapForSignal: 0, minLiquidityForSignal: 0 });
+  const snap = { buys5m: 120, sells5m: 30, volume5mUsd: 15000, liquidityUsd: 30000, priceChange5m: 5, marketCapUsd: 80000 };
+  t.onMigration({ mint: 'Lpump' }, 0);
+  const c = t.coins.get('Lpump');
+  c.holders = { ...good, at: 1, lpStatus: 'bahaya', lpWalletPct: 60 };
+  t.onSnapshot('Lpump', snap, 2);
+  assert.equal(c.status, 'watching');
+});
+
+test('cek holder lengkap ikut membaca status token LP', async () => {
+  const holders = Array.from({ length: 10 }, (_, i) => ({ owner: 'w' + i, amt: 20 }));
+  const { rpc, MINT } = fakeRpc({ holders });
+  const h = await checkHolders(MINT, 'POOL', { rpc, now: 1 });
+  assert.ok(['aman', 'bahaya', 'tidak terbaca'].includes(h.lpStatus));
 });

@@ -2,8 +2,10 @@
 // Angka diambil langsung dari config.js, jadi halaman ini selalu sama dengan yang benar-benar dipakai.
 // Setiap kali aturan diubah, tambahkan satu baris di CHANGELOG supaya evaluasi bisa dilacak.
 import { config as c } from './config.js';
+import { LP_WALLET_LIMIT } from './holders.js';
 
 export const CHANGELOG = [
+  ['2026-12-22', `Cek likuiditas (token LP): web kini membaca sendiri dari blockchain siapa yang memegang token LP pool, bukan hanya menganggap pool resmi pasti aman. Token LP dibakar atau dipegang program pump.fun = aman. Wallet memegang ≥ ${LP_WALLET_LIMIT}% token LP = likuiditas bisa ditarik, koin tidak diberi sinyal. Status LP belum terbaca = paling tinggi SEDANG. Hasilnya juga dikirim ke Haiku. Catatan: cek ini hanya mencegah likuiditas dicabut; koin dengan LP aman tetap bisa jatuh karena holder menjual besar-besaran.`],
   ['2026-12-22', 'Penilaian ulang Haiku hanya boleh menurunkan atau mempertahankan label, tidak pernah menaikkan, dan tidak pernah membuka posisi paper trade Haiku. Alasan (evaluasi 24 jam): dua kali penilaian ulang menaikkan label dan dua-duanya membeli di puncak lalu kena SL, yaitu MIRIN (LEMAH ke SEDANG di MC ±$152K) dan Cheesemas (TOLAK ke SEDANG di MC $663K, tepat di puncaknya). Saat dinilai ulang, angka koin terlihat lebih bagus justru karena harganya sudah naik. Sampel baru 2 kasus, dipantau di evaluasi harian.'],
   ['2026-12-22', 'Skor versi 4 (bedah Pump Classic: KUAT skor 79 di umur 21 menit, Haiku SEDANG, lalu jatuh 99% dalam 8 menit). Untuk koin yang lulus kurang dari 1 jam: (1) holder terlalu rata (top 10 < 10% dan holder terbesar < 1,5%) tidak lagi dapat +15 sebaran, tetapi −10 dan paling tinggi SEDANG; (2) dev 0% tidak lagi dapat +5, karena artinya pembuat sudah menjual semua. Kedua tanda ini juga dikirim ke Haiku sebagai peringatan holder. Pola yang sama ada di brrrrrr dan GOOSE (keduanya jatuh ±99%). Sampel baru 3 koin, dipantau di evaluasi harian.'],
   ['2026-12-21', 'Notifikasi smart money memeriksa transaksinya dulu: hanya dikirim kalau wallet itu membayar (SOL/stablecoin/token lain). Token kiriman orang, airdrop, dan spam tidak dikirim.'],
@@ -63,6 +65,7 @@ export function rulesHtml() {
       'Alamat berakhiran "pump" <b>bukan bukti</b> koin asli: siapa pun bisa membuat alamat dan pool seperti itu.',
       'Pool buatan sendiri, pool terbalik, atau pool yang tidak terbaca: <b>tidak pernah dapat sinyal</b>.',
       'Gerbang ini hanya mencegah likuiditas dicabut. Koin resmi tetap bisa anjlok karena holder besar menjual.',
+      `<b>Cek token LP</b>: dibaca langsung dari blockchain. Dibakar atau dipegang program pump.fun = aman. Wallet memegang ≥ ${LP_WALLET_LIMIT}% token LP (dihitung dari lp_supply pool) = <b>tidak diberi sinyal</b>. Belum terbaca = paling tinggi SEDANG.`,
     ]],
     ['3b. Cek holder sebelum sinyal (gratis, RPC Solana)', [
       'Dicek hanya untuk koin yang sudah lolos syarat di atas. Selama belum dicek, koin ditandai 🔎 dan <b>belum diberi sinyal</b>. Hasil cek berlaku ' + (c.holders.recheckMs / 60000) + ' menit.',

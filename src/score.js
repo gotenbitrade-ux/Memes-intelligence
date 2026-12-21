@@ -90,6 +90,8 @@ export function scoreCoin(s, { level, trend1h, holders, ageMin = null } = {}) {
   if ((!holders || holders.unchecked) && tier === 'kuat') tier = 'sedang';
   // Sumber dana holder tidak terbaca = belum terbukti bersih: paling tinggi SEDANG
   if (tier === 'kuat' && !holderDataKnown(holders).links) tier = 'sedang';
+  // Status token LP belum terbaca: belum terbukti likuiditasnya aman, paling tinggi SEDANG
+  if (tier === 'kuat' && holders && !holders.unchecked && holders.lpStatus !== 'aman') tier = 'sedang';
   // Holder terlalu rata di koin muda: tanda waspada, paling tinggi SEDANG
   if (flat && tier === 'kuat') tier = 'sedang';
   // Harga 5 menit sedang turun: tidak boleh KUAT

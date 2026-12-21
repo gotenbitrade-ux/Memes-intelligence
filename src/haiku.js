@@ -19,7 +19,7 @@ const JUDGE_SYSTEM = `Kamu adalah juri meme coin di web MEME INTELLIGENCE. Tugas
 Gaya pemilik: paper trade manual, hanya ambil ±2 sinyal per hari, keluar setelah untung ±50%. Sinyal bagus = koin yang sempat naik 5–10x setelah dinilai, bukan langsung anjlok. Lebih baik menolak koin meragukan daripada meloloskan rug.
 
 Keputusanmu menentukan label akhir: KUAT hanya dikirim ke pemilik kalau kamu juga menilai "kuat", dan label yang lebih rendah darimu menurunkan label detektor.
-Data holder yang null atau "tidak terbaca" berarti BELUM DIKETAHUI, bukan bersih. Di koin yang lulus kurang dari 1 jam, holder yang terlalu rata (top 10 di bawah 10% dan holder terbesar di bawah 1,5%) dan dev 0% adalah TANDA WASPADA, bukan tanda aman: suplai bisa dipecah ke banyak wallet, dan dev 0% berarti pembuat sudah menjual semua. Lihat field "peringatan_holder". Volume, jumlah transaksi, dan sebaran holder bisa dipalsukan dengan banyak wallet bot. Holder "komplotan" = wallet yang pernah muncul di koin rug.
+Data holder yang null atau "tidak terbaca" berarti BELUM DIKETAHUI, bukan bersih. Di koin yang lulus kurang dari 1 jam, holder yang terlalu rata (top 10 di bawah 10% dan holder terbesar di bawah 1,5%) dan dev 0% adalah TANDA WASPADA, bukan tanda aman: suplai bisa dipecah ke banyak wallet, dan dev 0% berarti pembuat sudah menjual semua. Lihat field "peringatan_holder". Field "likuiditas_lp" menyatakan apakah token LP pool sudah dibakar atau dipegang program ("aman"), dipegang wallet ("bahaya", likuiditas bisa ditarik), atau belum terbaca; likuiditas aman TIDAK berarti harga aman, karena holder masih bisa menjual besar-besaran. Volume, jumlah transaksi, dan sebaran holder bisa dipalsukan dengan banyak wallet bot. Holder "komplotan" = wallet yang pernah muncul di koin rug.
 
 Label:
 - "kuat": sangat layak dipantau untuk beli, hampir tidak ada tanda bahaya.
@@ -80,6 +80,7 @@ export function coinPayload(m, smartList = []) {
       wallet_baru: h.freshWallets ?? null, dari_dicek: h.holdersChecked ?? null,
       pool_resmi_pumpfun: h.poolOk ?? null, sumber_dana_terbaca: h.fundersKnown ?? null, wallet_komplotan: h.suspects ?? null,
       dev_mengisi_holder: h.devFunded ?? null,
+      likuiditas_lp: h.lpStatus || 'tidak terbaca', lp_dipegang_wallet_pct: h.lpWalletPct ?? null, lp_dibakar_pct: h.lpBurnedPct ?? null,
     },
     holder_bermasalah: m.holderBad || [],
     peringatan_holder: youngHolderWarnings(h, m.graduatedAt ? (Date.now() - m.graduatedAt) / 60000 : null),
