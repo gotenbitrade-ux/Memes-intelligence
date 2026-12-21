@@ -227,6 +227,10 @@ let pageVersion = null;
 let busy = false;
 let coins = [];
 let sheetMint = null;
+let loading = 0; // jumlah muat data yang sedang berjalan
+let invalidShown = 50; // riwayat sinyal tidak berlaku: tampil 50 dulu, tombol "lihat lagi" menambah
+// Ambil data JSON, menyerah setelah 20 detik supaya permintaan tidak menumpuk
+const getJson = (u) => fetch(u, window.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(20000) } : {}).then((r) => r.json());
 let lastAmount = 50;
 let pin = '';
 try { pin = localStorage.getItem('paperPin') || ''; } catch {}
@@ -367,11 +371,13 @@ function invalidRow(r) {
     <div class="rr"><div>MC sinyal <b>$${su(r.signal_mcap)}</b></div><div>terakhir <b>$${su(r.last_mcap)}</b></div><div class="${cls(nowP)}">${pct(nowP)}</div></div>
   </div>`;
 }
-function invalidBlock(list) {
+function invalidBlock(list, total = list.length) {
   if (!list.length) return '';
-  return `<div class="sect"><h3>🗂️ Sinyal tidak berlaku lagi <small>${list.length}</small></h3>
+  const rest = total - list.length;
+  return `<div class="sect"><h3>🗂️ Sinyal tidak berlaku lagi <small>${total}</small></h3>
     <p>Tidak dihapus, disimpan sebagai bahan evaluasi. Tidak berlaku karena turun ≥ 30% dari MC sinyal, lewat 24 jam, atau ditandai bot.</p></div>`
-    + list.map(invalidRow).join('');
+    + list.map(invalidRow).join('')
+    + (rest > 0 ? `<div class="empty"><button class="btn ghost" data-showmore="1">Lihat lagi (${rest} lagi)</button></div>` : '');
 }
 function evalBlock(e) {
   if (!e || !e.total) return '';
@@ -539,7 +545,7 @@ function posCard(p) {
 }
 
 async function loadPaper() {
-  const [d, sum] = await Promise.all([fetch('/api/paper').then((r) => r.json()), fetch('/api/summary').then((r) => r.json())]);
+  const [d, sum] = await Promise.all([getJson('/api/paper'), getJson('/api/summary')]);
   header(sum);
   const s = d.summary;
   const imgs = Object.fromEntries(coins.map((c) => [c.mint, c.image_url]));
@@ -590,7 +596,7 @@ function closedRow(p) {
 /* ---------- Koin dibeli smart money ---------- */
 const verdictTag = { lolos:'LOLOS', waspada:'WASPADA', bahaya:'BAHAYA', menunggu:'MENUNGGU' };
 async function loadSmartCoins() {
-  const list = await fetch('/api/smartcoins').then((r) => r.json());
+  const list = await getJson('/api/smartcoins');
   $('port').innerHTML = '';
   $('rules').textContent = 'Koin pump.fun yang BARU dibeli wallet smart money pilihanmu (48 jam terakhir), dipindai dengan saringan detektor: honeypot, holder, dev, bundle, MC & likuiditas. Isi lama wallet saat pertama ditambahkan tidak dihitung.';
   $('grid').classList.add('list');
@@ -621,7 +627,7 @@ function smartCoinRow(c) {
 }
 
 async function loadSmart() {
-  const [list, sum] = await Promise.all([fetch('/api/smart').then((r) => r.json()), fetch('/api/summary').then((r) => r.json())]);
+  const [list, sum] = await Promise.all([getJson('/api/smart'), getJson('/api/summary')]);
   header(sum);
   $('rules').textContent = 'Daftar wallet pilihanmu. Tiap 2 menit mesin mengecek isi wallet mereka dan mencocokkan dengan koin lulus yang dipantau. Kalau ada yang masuk, kartu koinnya dapat tanda 🧠. Ketuk 🔕 di wallet pilihanmu untuk menerima notifikasi Telegram saat ia membeli koin baru.';
   if (!$('addbox')) {
@@ -665,11 +671,15 @@ function header(sum) {
 }
 
 async function load() {
+  loading++;
+  try { await loadNow(); } finally { loading--; }
+}
+async function loadNow() {
   if (busy) return;
   try {
     if (view !== 'smart' && $('addbox')) $('port').innerHTML = '';
     if (view === 'paper') {
-      if (!coins.length) coins = await fetch('/api/coins?limit=500&view=any').then((r) => r.json());
+      if (!coins.length) coins = await getJson('/api/coins?limit=500&view=any');
       return await loadPaper();
     }
     if (view === 'smart') return await loadSmart();
@@ -677,17 +687,17 @@ async function load() {
     $('port').innerHTML = '';
     $('rules').textContent = '';
     if (view === 'signals') {
-      const [sum, d] = await Promise.all([fetch('/api/summary').then((r) => r.json()), fetch('/api/signals').then((r) => r.json())]);
+      const [sum, d] = await Promise.all([getJson('/api/summary'), getJson('/api/signals?invalid=' + invalidShown)]);
       header(sum);
       coins = d.valid;
       $('grid').classList.add('list');
       $('grid').innerHTML = (d.valid.length ? d.valid.map(coinCard).join('') : '<div class="empty">🔍 Belum ada sinyal yang masih berlaku.</div>')
-        + invalidBlock(d.invalid) + evalBlock(d.eval) + paperEvalBlock(d.paperEval);
+        + invalidBlock(d.invalid, d.invalidTotal) + evalBlock(d.eval) + paperEvalBlock(d.paperEval);
       return;
     }
     const [sum, list] = await Promise.all([
-      fetch('/api/summary').then((r) => r.json()),
-      fetch('/api/coins?limit=200&view=' + view).then((r) => r.json()),
+      getJson('/api/summary'),
+      getJson('/api/coins?limit=200&view=' + view),
     ]);
     header(sum);
     coins = list;
@@ -721,6 +731,7 @@ $('grid').addEventListener('click', (e) => {
     act(nt, () => post('/api/smart/notify', { address: nt.dataset.notif, on: nt.dataset.on === '1' }));
     return;
   }
+  if (e.target.closest('[data-showmore]')) { invalidShown += 50; load(); return; }
   if (e.target.closest('a')) return;
   const dead = e.target.closest('[data-dead]');
   if (dead) { window.open('https://pump.fun/coin/' + dead.dataset.dead, '_blank'); return; }
@@ -742,8 +753,13 @@ $('grid').addEventListener('click', (e) => {
 });
 
 load();
-// refresh tiap 10 detik, kecuali saat panel beli sedang terbuka
-setInterval(() => { if (!sheetMint && !(document.activeElement && document.activeElement.matches('input'))) load(); }, 10000);
+// refresh tiap 10 detik, kecuali panel beli terbuka, tab sedang di belakang, atau muat sebelumnya belum selesai
+setInterval(() => {
+  if (loading || document.hidden || sheetMint || (document.activeElement && document.activeElement.matches('input'))) return;
+  load();
+}, 10000);
+// kembali ke tab: langsung segarkan
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !loading && !sheetMint) load(); });
 </script>
 </body>
 </html>

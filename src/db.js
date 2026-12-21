@@ -50,6 +50,10 @@ export function openDb(path) {
   mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec('PRAGMA journal_mode = WAL;');
+  // WAL + NORMAL: tetap aman, tapi tidak menunggu disk di setiap commit
+  db.exec('PRAGMA synchronous = NORMAL;');
+  // Kalau koneksi lain sedang menulis, tunggu sebentar daripada langsung gagal
+  db.exec('PRAGMA busy_timeout = 5000;');
 
   // Tabel versi lama (koin baru lahir) diganti otomatis.
   const cols = db.prepare("SELECT name FROM pragma_table_info('coins')").all().map((r) => r.name);

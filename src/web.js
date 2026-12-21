@@ -44,7 +44,12 @@ createServer(async (req, res) => {
         const limit = Math.min(Number(url.searchParams.get('limit') || 100), 500);
         return json(res, smart.attach(store.listCoins({ view, limit, maxAgeMs: config.keepWatchingMs })));
       }
-      if (url.pathname === '/api/signals') return json(res, signalsView());
+      if (url.pathname === '/api/signals') {
+        // Riwayat sinyal tidak berlaku dikirim sebagian (default 50 terbaru), supaya data tiap 10 detik tetap kecil
+        const n = Math.max(1, Math.min(Number(url.searchParams.get('invalid')) || 50, 1000));
+        const v = signalsView();
+        return json(res, { ...v, invalid: v.invalid.slice(0, n), invalidTotal: v.invalid.length });
+      }
       if (url.pathname === '/api/smartcoins') return json(res, smartCoinsView());
       if (url.pathname === '/api/summary') return json(res, { ...store.summary(), version: VERSION });
       if (url.pathname === '/api/smart') return json(res, smart.list());

@@ -4,6 +4,7 @@
 //   jadi tidak menambah biaya): ambil untung, potong rugi, atau habis waktu.
 // - Biaya + slippage sama dengan paper trade manual, supaya hasil keduanya bisa dibandingkan adil.
 // - Harga dibaca dari tabel prices yang diperbarui mesin tiap menit.
+import { tx as runTx } from './tx.js';
 
 const MAX_PRICE_AGE_MS = 5 * 60 * 1000;
 
@@ -37,17 +38,7 @@ export function createHaikuPaper(db, cfg, costPct) {
     open: db.prepare("SELECT * FROM haiku_paper_positions WHERE status = 'open'"),
   };
 
-  function tx(fn) {
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      const r = fn();
-      db.exec('COMMIT');
-      return r;
-    } catch (e) {
-      db.exec('ROLLBACK');
-      throw e;
-    }
-  }
+  const tx = (fn) => runTx(db, fn);
 
   // Masuk posisi setelah Haiku meloloskan koin. Satu koin = satu posisi, sekali seumur hidup.
   function open(d, now = Date.now()) {

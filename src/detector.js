@@ -6,6 +6,7 @@
 import { config } from './config.js';
 import { createTracker } from './tracker.js';
 import { openDb } from './db.js';
+import { batch } from './tx.js';
 import { fetchSnapshots } from './dexscreener.js';
 import { createPaper } from './paper.js';
 import { createSmart } from './smart.js';
@@ -140,7 +141,8 @@ async function poll() {
     if (mints.length) {
       const { snapshots, requests, errors } = await fetchSnapshots(mints);
       counters.apiCalls += requests;
-      for (const [mint, snap] of snapshots) {
+      // Semua tulisan satu putaran digabung jadi satu commit, supaya web tidak tertahan
+      batch(store.db, () => { for (const [mint, snap] of snapshots) {
         paper.setPrice(mint, snap.priceUsd, snap.marketCapUsd);
         haiku.track(mint, snap.marketCapUsd); // ikuti hasil koin yang sudah dinilai Haiku
         const exit = haikuPaper.onPrice(mint, snap.priceUsd, snap.marketCapUsd); // aturan keluar paper trade Haiku
@@ -177,7 +179,7 @@ async function poll() {
           const m = tracker.metrics(c);
           log(`[${m.status.toUpperCase()}] ${m.symbol} ${m.mint} buys5m=${m.buys5m} vol5m=$${m.volume5mUsd} avg=$${m.avgTrade5mUsd} mcap=$${m.marketCapUsd} flags=${m.flags.join('|')}`);
         }
-      }
+      } });
       log(`poll: coins=${mints.length} found=${snapshots.size} requests=${requests} errors=${errors}`);
     }
   } catch (e) {
@@ -306,9 +308,12 @@ setTimeout(smartScan, 15000);
 
 let lastOrigins = 0;
 setInterval(() => {
-  for (const m of tracker.expire()) store.saveCoin(m);
-  tracker.trimToLimit(config.maxActive);
-  for (const m of tracker.all()) store.saveCoin(m);
+  // ~500 koin disimpan dalam satu commit (dulu satu per satu = ratusan kali tulis ke disk tiap 15 detik)
+  batch(store.db, () => {
+    for (const m of tracker.expire()) store.saveCoin(m);
+    tracker.trimToLimit(config.maxActive);
+    for (const m of tracker.all()) store.saveCoin(m);
+  });
   const o = origins.stats();
   if (o.deep + o.shallow !== lastOrigins) log(`origins: dalam=${o.deep} dangkal=${o.shallow} cache=${o.cache} kredit=${o.credits}${o.lastError ? ' last=' + o.lastError : ''}`);
   lastOrigins = o.deep + o.shallow;

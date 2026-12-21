@@ -5,6 +5,7 @@
 // - Beli: harga terakhir + biaya/slippage. Jual 25% / 50% / semua: harga terakhir - biaya/slippage.
 // - Koin yang masih dipegang tetap dicek harganya walau masa pantau 24 jam sudah lewat.
 // Semua tersimpan di database, jadi mesin dan web melihat data yang sama dan tahan restart.
+import { tx as runTx } from './tx.js';
 
 const MAX_PRICE_AGE_MS = 5 * 60 * 1000;
 
@@ -77,17 +78,7 @@ export function createPaper(db, { startBalanceUsd, costPct }) {
     return q.get.get(base.id);
   }
 
-  function tx(fn) {
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      const r = fn();
-      db.exec('COMMIT');
-      return r;
-    } catch (e) {
-      db.exec('ROLLBACK');
-      throw e;
-    }
-  }
+  const tx = (fn) => runTx(db, fn);
 
   // Dipanggil mesin tiap cek DexScreener
   function setPrice(mint, price, mcap, now = Date.now()) {
