@@ -236,6 +236,17 @@ let pin = '';
 try { pin = localStorage.getItem('paperPin') || ''; } catch {}
 
 const $ = (id) => document.getElementById(id);
+// Daftar dan panel ringkasan hanya digambar ulang kalau isinya berubah, supaya tombol tidak
+// diganti tiap 10 detik (ketukan tidak meleset) dan HP tidak bekerja sia-sia.
+for (const id of ['port', 'grid']) {
+  const el = $(id);
+  const d = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+  let last = null;
+  Object.defineProperty(el, 'innerHTML', {
+    get() { return d.get.call(el); },
+    set(v) { v = String(v); if (v === last) return; last = v; d.set.call(el, v); },
+  });
+}
 const label = { strong:'KUAT', candidate:'KANDIDAT', watching:'DIPANTAU', expired:'SELESAI', kuat:'KUAT', sedang:'SEDANG', lemah:'LEMAH' };
 const flagText = { sell:'📉 jual menang', dump:'⚠️ harga turun', trend1h:'🔥 tren 1 jam', fresh:'⏳ baru lulus, tunggu', late:'🚀 sudah terbang', checking:'🔎 cek holder…', holders:'🛑 holder bahaya', nocheck:'⚠️ holder belum dicek', small:'💤 MC/likuiditas masih kecil', honeypot:'🍯 honeypot', rug:'🪤 likuiditas dicabut', komplotan:'👥 wallet dari koin rug' };
 
