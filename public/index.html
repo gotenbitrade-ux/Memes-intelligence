@@ -623,7 +623,7 @@ function smartCoinRow(c) {
 async function loadSmart() {
   const [list, sum] = await Promise.all([fetch('/api/smart').then((r) => r.json()), fetch('/api/summary').then((r) => r.json())]);
   header(sum);
-  $('rules').textContent = 'Daftar wallet pilihanmu. Tiap 2 menit mesin mengecek isi wallet mereka dan mencocokkan dengan koin lulus yang dipantau. Kalau ada yang masuk, kartu koinnya dapat tanda 🧠. Pembelian baru dikirim ke Telegram; ketuk 🔔 untuk mematikan per wallet.';
+  $('rules').textContent = 'Daftar wallet pilihanmu. Tiap 2 menit mesin mengecek isi wallet mereka dan mencocokkan dengan koin lulus yang dipantau. Kalau ada yang masuk, kartu koinnya dapat tanda 🧠. Ketuk 🔕 di wallet pilihanmu untuk menerima notifikasi Telegram saat ia membeli koin baru.';
   if (!$('addbox')) {
     $('port').innerHTML = `<div class="addbox" id="addbox">
       <b>Tambah smart money</b>
@@ -642,7 +642,7 @@ async function loadSmart() {
         <div class="who"><div class="sym">${esc(w.username || 'tanpa nama')}</div><div class="wal">${esc(w.address)}</div>
         <div class="mc">Pegang <b>${w.holding_count}</b> koin yang dipantau${w.token_count != null ? ` · total ${w.token_count} token di wallet` : ''}</div></div></div>
       <div class="foot"><span>${w.last_checked ? 'dicek ' + age(w.last_checked) + ' lalu' : 'belum dicek'}${w.last_error ? ' · <span class="down">' + esc(w.last_error) + '</span>' : ''}</span>
-        <span><a href="https://pump.fun/profile/${esc(w.address)}" target="_blank" rel="noopener">profil</a> · <a href="#" data-notif="${esc(w.address)}" data-on="${w.notify ? 0 : 1}">${w.notify ? '🔔 notif nyala' : '🔕 notif mati'}</a> · <a href="#" data-rm="${esc(w.address)}">hapus</a></span></div>
+        <span><a href="https://pump.fun/profile/${esc(w.address)}" target="_blank" rel="noopener">profil</a> · <a href="#" data-notif="${esc(w.address)}" data-on="${w.notify ? 0 : 1}">${w.notify ? '🔔 notif nyala' : '🔕 nyalakan notif'}</a> · <a href="#" data-rm="${esc(w.address)}">hapus</a></span></div>
     </div>`).join('') : '<div class="empty">🧠 Belum ada smart money. Tempel link profil pump.fun di atas.</div>';
 }
 

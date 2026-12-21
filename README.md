@@ -91,7 +91,7 @@ Mesin butuh proses yang nyala terus (bukan serverless). Cocok di Railway, VPS, a
 
 Yang dikirim:
 - Sinyal berlabel KUAT, sekali per koin.
-- Pembelian koin pump.fun baru oleh wallet di tab Smart money, sekali per wallet per koin. Matikan per wallet lewat 🔔. Nilai minimal $25, ubah lewat `SMART_NOTIFY_MIN_USD`.
+- Pembelian koin pump.fun baru oleh wallet yang 🔔-nya dinyalakan di tab Smart money (bawaan mati), sekali per wallet per koin. Nilai minimal $25, ubah lewat `SMART_NOTIFY_MIN_USD`.
 
 ## Cek holder (gratis)
 

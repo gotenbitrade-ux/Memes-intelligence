@@ -23,6 +23,8 @@ async function setup() {
   };
   smart.add(A, 'rodotfun');
   smart.add(B, 'dior');
+  smart.setNotify(A, true);
+  smart.setNotify(B, true);
   const msgs = [];
   const telegram = { enabled: true, up: true, chatCount: () => 1, async notifySmartBuy(d) { if (!this.up) return false; msgs.push(d); return true; } };
   const notifier = createSmartNotifier({ smart, smartCoins, telegram, cfg: config });
@@ -80,6 +82,23 @@ test('koin lulus menunggu cek holder sebentar; Telegram gagal = dicoba lagi', as
   await x.notifier.run(later);
   assert.equal(x.msgs.length, 1);
   assert.ok(x.msgs[0].warn.includes('holder belum dicek'));
+});
+
+test('bawaan mati: wallet yang tidak dipilih tidak mengirim apa pun', async () => {
+  const x = await setup();
+  x.smart.remove(B);
+  x.smart.add(B, 'dior'); // ditambahkan ulang = belum dipilih
+  await x.scan();
+  x.wallets[B].push(['BARUpump', 1e5]);
+  x.smartCoins.saveSnap('BARUpump', snap());
+  await x.scan();
+  await x.notifier.run();
+  assert.equal(x.msgs.length, 0);
+  // Dinyalakan belakangan: pembelian sebelum dinyalakan tidak ikut terkirim
+  await new Promise((r) => setTimeout(r, 5));
+  x.smart.setNotify(B, true);
+  await x.notifier.run();
+  assert.equal(x.msgs.length, 0);
 });
 
 test('pembelian basi tidak dikirim', async () => {

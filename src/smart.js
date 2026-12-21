@@ -32,13 +32,13 @@ export function createSmart(db) {
   const hcols = new Set(db.prepare("SELECT name FROM pragma_table_info('smart_holdings')").all().map((r) => r.name));
   // baseline = koin yang sudah dipegang saat wallet pertama kali dipindai penuh (bukan pembelian baru)
   if (!hcols.has('baseline')) db.exec('ALTER TABLE smart_holdings ADD COLUMN baseline INTEGER DEFAULT 0');
-  // notified_at = kapan pembelian ini dikirim ke Telegram; notify = notifikasi wallet nyala/mati
+  // notified_at = kapan pembelian ini dikirim ke Telegram; notify = kapan notifikasi wallet dinyalakan pemilik (0 = mati, bawaan)
   if (!hcols.has('notified_at')) db.exec('ALTER TABLE smart_holdings ADD COLUMN notified_at INTEGER');
-  if (!cols.has('notify')) db.exec('ALTER TABLE smart_wallets ADD COLUMN notify INTEGER DEFAULT 1');
+  if (!cols.has('notify')) db.exec('ALTER TABLE smart_wallets ADD COLUMN notify INTEGER DEFAULT 0');
   const q = {
     pending: db.prepare(`SELECT h.mint, h.wallet, h.first_seen, h.amount, w.username FROM smart_holdings h
       JOIN smart_wallets w ON w.address = h.wallet
-      WHERE h.baseline = 0 AND h.holding = 1 AND h.notified_at IS NULL AND h.first_seen >= ? AND w.notify = 1 AND h.mint LIKE '%pump'
+      WHERE h.baseline = 0 AND h.holding = 1 AND h.notified_at IS NULL AND h.first_seen >= ? AND w.notify > 0 AND h.first_seen >= w.notify AND h.mint LIKE '%pump'
       ORDER BY h.first_seen`),
     notified: db.prepare('UPDATE smart_holdings SET notified_at = ? WHERE wallet = ? AND mint = ?'),
     setNotify: db.prepare('UPDATE smart_wallets SET notify = ? WHERE address = ?'),
@@ -101,7 +101,7 @@ export function createSmart(db) {
   function markNotified(mint, wallets, at = Date.now()) {
     for (const w of wallets) q.notified.run(at, w, mint);
   }
-  const setNotify = (address, on) => q.setNotify.run(on ? 1 : 0, address).changes > 0;
+  const setNotify = (address, on) => q.setNotify.run(on ? Date.now() : 0, address).changes > 0;
   // Semua smart money yang sekarang memegang satu koin
   const holdersOf = (mint) => q.forMints.all(JSON.stringify([mint])).filter((r) => r.holding);
 
