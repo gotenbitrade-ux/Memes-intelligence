@@ -192,15 +192,18 @@ test('penilaian ulang: hanya sekali, hanya kalau detektor KUAT dengan keadaan ba
   const j = createJudge({ store: h, cfg: c, apiKey: 'x', fetchImpl: api, log: () => {}, onDecision: async (m, d) => seen.push(d.verdict) });
   const m = { ...coin, mint: 'Cpump', tier: 'sedang', detectorTier: 'kuat', marketCapUsd: 200000, signalAt: Date.now() - 3 * 3600e3, holders: { top10Pct: 14, fundersKnown: 10 } };
   assert.equal(await j.judge(m), null); // penilaian biasa tetap sekali
-  assert.equal(await j.judge(m, [], { again: true }), 'kuat');
+  // Haiku ingin KUAT, tapi penilaian ulang tidak boleh menaikkan label: tetap SEDANG (22 Des, bedah MIRIN & Cheesemas)
+  assert.equal(await j.judge(m, [], { again: true }), 'sedang');
   assert.equal(await j.judge(m, [], { again: true }), null);
   assert.equal(api.calls.length, 1);
   assert.ok(api.calls[0].system.includes('PENILAIAN ULANG'));
+  assert.ok(api.calls[0].system.includes('tidak boleh naik'));
   assert.ok(api.calls[0].messages[0].content.includes('penilaian_pertamamu'));
-  assert.deepEqual(seen, ['kuat']);
-  assert.equal(h.verdictOf('Cpump'), 'kuat');
+  assert.deepEqual(seen, ['sedang']);
+  assert.equal(h.verdictOf('Cpump'), 'sedang');
   const rows = h.journal();
-  assert.deepEqual(rows.map((r) => [r.again, r.verdict, r.mcap]), [[1, 'kuat', 200000], [0, 'sedang', 80000]]);
+  assert.deepEqual(rows.map((r) => [r.again, r.verdict, r.mcap]), [[1, 'sedang', 200000], [0, 'sedang', 80000]]);
+  assert.ok(rows[0].reason.includes('ditahan di SEDANG'));
   h.track('Cpump', 100000);
   assert.deepEqual(h.journal().map((r) => r.outcome), ['loss', 'open']); // hasil dihitung dari MC masing-masing
 });
@@ -277,4 +280,35 @@ test('koreksi data lama: jawaban juri 400 token sebelum 20 Des 22:46 UTC ditanda
   createHaikuStore(db, config.haiku); // seperti saat web restart
   const rows = db.prepare('SELECT ok FROM haiku_usage ORDER BY id').all().map((r) => r.ok);
   assert.deepEqual(rows, [0, 1, 1]);
+});
+
+test('penilaian ulang: boleh menurunkan label, dan onDecision tahu ini penilaian ulang (tidak buka posisi)', async () => {
+  const c = { ...config.haiku, enabled: true };
+  const h = createHaikuStore(new DatabaseSync(':memory:'), c);
+  const t0 = Date.now() - 30 * 60000;
+  h.record({ mint: 'Dpump', symbol: 'D', verdict: 'sedang', reason: 'awal', detectorTier: 'sedang', mcap: 100000, fundersKnown: 10 }, t0);
+  const seen = [];
+  const j = createJudge({ store: h, cfg: c, apiKey: 'x', fetchImpl: fakeApi('{"label":"tolak","alasan":"dev menjual"}'), log: () => {}, onDecision: async (m, d) => seen.push([d.verdict, d.again]) });
+  const m = { ...coin, mint: 'Dpump', detectorTier: 'kuat', holders: { top10Pct: 14, fundersKnown: 10 } };
+  assert.equal(await j.judge(m, [], { again: true }), 'tolak');
+  assert.deepEqual(seen, [['tolak', true]]);
+  assert.equal(h.verdictOf('Dpump'), 'tolak');
+});
+
+test('penilaian pertama: onDecision menandai bukan penilaian ulang', async () => {
+  const c = { ...config.haiku, enabled: true };
+  const h = createHaikuStore(new DatabaseSync(':memory:'), c);
+  const seen = [];
+  const j = createJudge({ store: h, cfg: c, apiKey: 'x', fetchImpl: fakeApi('{"label":"sedang","alasan":"ok"}'), log: () => {}, onDecision: async (m, d) => seen.push(d.again) });
+  await j.judge({ ...coin, mint: 'Epump' });
+  assert.deepEqual(seen, [false]);
+});
+
+test('Haiku menerima peringatan holder rata & dev 0% untuk koin < 1 jam', async () => {
+  const { coinPayload } = await import('../src/haiku.js');
+  const young = { ...coin, graduatedAt: Date.now() - 21 * 60000, holders: { top10Pct: 7.6, maxHolderPct: 0.8, devPct: 0 } };
+  const p = coinPayload(young);
+  assert.equal(p.peringatan_holder.length, 2);
+  const old = coinPayload({ ...young, graduatedAt: Date.now() - 3 * 3600e3 });
+  assert.deepEqual(old.peringatan_holder, []);
 });

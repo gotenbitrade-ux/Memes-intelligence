@@ -202,7 +202,8 @@ export function createTracker(cfg) {
     c.status = level;
     // Skor di belakang layar -> label KUAT / SEDANG / LEMAH
     if (level !== 'watching') {
-      const sc = scoreCoin(s, { level, trend1h: c.flags.includes('trend1h'), holders: c.holders });
+      const ageMin = c.graduatedAt ? (now - c.graduatedAt) / 60000 : null;
+      const sc = scoreCoin(s, { level, trend1h: c.flags.includes('trend1h'), holders: c.holders, ageMin });
       c.score = sc.score;
       c.detectorTier = sc.tier;
       c.tier = finalTier(sc.tier, c.aiVerdict, cfg.requireAiForKuat);

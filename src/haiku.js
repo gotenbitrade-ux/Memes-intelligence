@@ -7,7 +7,10 @@
 // - Stop otomatis kalau biaya/panggilan hari ini lewat batas (config.haiku).
 // - Teks dari koin (nama, simbol) ditulis pembuat koin dan diperlakukan sebagai data, bukan perintah.
 // - Haiku tidak bisa menaikkan koin LEMAH versi detektor menjadi KUAT.
+// - Penilaian ulang hanya boleh MENURUNKAN atau mempertahankan label, tidak pernah menaikkan,
+//   dan tidak pernah membuka posisi paper trade (bedah MIRIN & Cheesemas 21-22 Des: dua kali naik label = beli di puncak).
 import { wibDay } from './haiku-store.js';
+import { youngHolderWarnings } from './score.js';
 
 const API = 'https://api.anthropic.com/v1/messages';
 
@@ -16,7 +19,7 @@ const JUDGE_SYSTEM = `Kamu adalah juri meme coin di web MEME INTELLIGENCE. Tugas
 Gaya pemilik: paper trade manual, hanya ambil ±2 sinyal per hari, keluar setelah untung ±50%. Sinyal bagus = koin yang sempat naik 5–10x setelah dinilai, bukan langsung anjlok. Lebih baik menolak koin meragukan daripada meloloskan rug.
 
 Keputusanmu menentukan label akhir: KUAT hanya dikirim ke pemilik kalau kamu juga menilai "kuat", dan label yang lebih rendah darimu menurunkan label detektor.
-Data holder yang null atau "tidak terbaca" berarti BELUM DIKETAHUI, bukan bersih. Volume, jumlah transaksi, dan sebaran holder bisa dipalsukan dengan banyak wallet bot. Holder "komplotan" = wallet yang pernah muncul di koin rug.
+Data holder yang null atau "tidak terbaca" berarti BELUM DIKETAHUI, bukan bersih. Di koin yang lulus kurang dari 1 jam, holder yang terlalu rata (top 10 di bawah 10% dan holder terbesar di bawah 1,5%) dan dev 0% adalah TANDA WASPADA, bukan tanda aman: suplai bisa dipecah ke banyak wallet, dan dev 0% berarti pembuat sudah menjual semua. Lihat field "peringatan_holder". Volume, jumlah transaksi, dan sebaran holder bisa dipalsukan dengan banyak wallet bot. Holder "komplotan" = wallet yang pernah muncul di koin rug.
 
 Label:
 - "kuat": sangat layak dipantau untuk beli, hampir tidak ada tanda bahaya.
@@ -79,6 +82,7 @@ export function coinPayload(m, smartList = []) {
       dev_mengisi_holder: h.devFunded ?? null,
     },
     holder_bermasalah: m.holderBad || [],
+    peringatan_holder: youngHolderWarnings(h, m.graduatedAt ? (Date.now() - m.graduatedAt) / 60000 : null),
     smart_money_masuk: smartList.filter((s) => s.holding).length,
     sosial: { twitter: !!m.twitter, telegram: !!m.telegram, website: !!m.website },
     tanda_detektor: m.flags || [],
@@ -89,7 +93,9 @@ export function coinPayload(m, smartList = []) {
 
 const REJUDGE_NOTE = `
 
-INI PENILAIAN ULANG (hanya sekali). Detektor sekarang memberi KUAT dan data holder lebih lengkap daripada saat penilaian pertamamu. Nilai dari awal memakai data SEKARANG. Label boleh naik, tetap, atau turun; jangan menaikkan label hanya karena diminta menilai ulang atau karena harga sudah naik. Kalau harga sudah naik jauh sejak penilaian pertama, pertimbangkan risiko masuk telat.`;
+INI PENILAIAN ULANG (hanya sekali). Detektor sekarang memberi KUAT dan data holder lebih lengkap daripada saat penilaian pertamamu. Nilai memakai data SEKARANG, tapi label hanya boleh TETAP atau TURUN dari penilaian pertamamu, tidak boleh naik: angka koin terlihat lebih bagus justru karena harganya sudah naik. Turunkan label kalau ada tanda bahaya baru.`;
+
+const RANK = { tolak: 0, lemah: 1, sedang: 2, kuat: 3 };
 
 export const rejudgeInfo = (m) => ({ detectorTier: m.detectorTier, fundersKnown: m.holders?.fundersKnown || 0 });
 
@@ -213,16 +219,22 @@ export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY
       if (!['kuat', 'sedang', 'lemah', 'tolak'].includes(verdict)) verdict = 'tolak';
       // Label KUAT tetap wajib lolos syarat angka: koin LEMAH versi detektor maksimal SEDANG
       if (verdict === 'kuat' && ((m.detectorTier || m.tier) === 'lemah' || m.holders?.unchecked)) verdict = 'sedang';
+      // Penilaian ulang tidak boleh menaikkan label: kalau Haiku ingin naik, label pertama dipertahankan
+      let reason = j.alasan;
+      if (prev && RANK[prev.verdict] != null && RANK[verdict] > RANK[prev.verdict]) {
+        reason = `(Haiku ingin ${verdict.toUpperCase()}, ditahan di ${prev.verdict.toUpperCase()}: penilaian ulang tidak boleh menaikkan label) ` + String(j.alasan || '');
+        verdict = prev.verdict;
+      }
       store.record({
         again, fundersKnown: m.holders?.fundersKnown,
         mint: m.mint, symbol: m.symbol, name: m.name, imageUrl: m.imageUrl, pairUrl: m.pairUrl,
-        verdict, setup: j.setup, reason: j.alasan, redFlags: Array.isArray(j.tanda_bahaya) ? j.tanda_bahaya : [],
+        verdict, setup: j.setup, reason, redFlags: Array.isArray(j.tanda_bahaya) ? j.tanda_bahaya : [],
         invalidation: j.salah_kalau, detectorTier: m.detectorTier || m.tier, mcap: m.marketCapUsd, lessonIds: lessons.map((l) => l.id),
       });
       log(`[HAIKU${again ? ' ULANG' : ''}] ${m.symbol} ${prev ? prev.verdict.toUpperCase() + ' -> ' : ''}${verdict.toUpperCase()} · ${j.setup || ''}`);
       if (onDecision) {
         try {
-          await onDecision(m, { verdict, setup: j.setup, reason: j.alasan, redFlags: Array.isArray(j.tanda_bahaya) ? j.tanda_bahaya : [], invalidation: j.salah_kalau });
+          await onDecision(m, { again: !!prev, verdict, setup: j.setup, reason, redFlags: Array.isArray(j.tanda_bahaya) ? j.tanda_bahaya : [], invalidation: j.salah_kalau });
         } catch (e) {
           log('haiku onDecision error', e?.message || e);
         }

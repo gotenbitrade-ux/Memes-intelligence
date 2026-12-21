@@ -39,8 +39,9 @@ const judge = createJudge({
       const fresh = tracker.metrics(c);
       if (fresh.tier === 'kuat') await telegram.notifySignal(fresh, SITE_URL).catch((e) => log('telegram error', e?.message || e));
     }
-    const opened = haikuPaper.open({ ...m, ...d });
-    if (d.verdict === 'kuat') {
+    // Penilaian ulang tidak pernah membuka posisi baru (hanya boleh menurunkan label)
+    const opened = d.again ? null : haikuPaper.open({ ...m, ...d });
+    if (d.verdict === 'kuat' && !d.again) {
       const paper = opened ? config.haiku.paper.sizeKuatUsd : 0;
       await telegram.notifyHaiku(m, { ...d, paper }, SITE_URL);
     }

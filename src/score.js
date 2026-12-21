@@ -14,11 +14,29 @@
 
 // Versi 3 (21 Des 2026), dari bedah brrrrrr (KUAT lalu rug): data holder yang tidak terbaca tidak dapat
 // poin, dan koin yang sumber dana holdernya kebanyakan tidak terbaca paling tinggi SEDANG.
-export const SCORE_VERSION = 3;
+// Versi 4 (22 Des 2026), dari bedah Pump Classic (PUMPC, KUAT skor 79 di umur 21 menit, lalu jatuh 99% dalam 8 menit):
+// di koin yang lulus kurang dari 1 jam, holder yang terlalu rata (top 10 < 10% dan holder terbesar < 1,5%)
+// dan dev 0% bukan lagi nilai plus. Holder terlalu rata sering berarti suplai dipecah ke banyak wallet,
+// dan dev 0% berarti pembuat koin sudah menjual semua. Pola ini juga ada di brrrrrr dan GOOSE (keduanya jatuh ±99%).
+export const SCORE_VERSION = 4;
+export const YOUNG_MIN = 60; // koin "muda" = lulus kurang dari 60 menit
+export const FLAT_TOP10_PCT = 10;
+export const FLAT_MAX_HOLDER_PCT = 1.5;
+
+// Tanda waspada holder untuk koin muda. Dipakai skor detektor dan dikirim ke juri Haiku.
+export function youngHolderWarnings(holders, ageMin) {
+  const out = [];
+  if (!holders || holders.unchecked || ageMin == null || !(ageMin < YOUNG_MIN)) return out;
+  if (holders.top10Pct != null && holders.top10Pct < FLAT_TOP10_PCT && holders.maxHolderPct != null && holders.maxHolderPct < FLAT_MAX_HOLDER_PCT) {
+    out.push('holder terlalu rata di koin < 1 jam (suplai bisa dipecah ke banyak wallet)');
+  }
+  if (holders.devPct === 0) out.push('dev 0% di koin < 1 jam (pembuat sudah menjual semua)');
+  return out;
+}
 export const TIER_KUAT = 70;
 export const TIER_SEDANG = 45;
 
-export function scoreCoin(s, { level, trend1h, holders } = {}) {
+export function scoreCoin(s, { level, trend1h, holders, ageMin = null } = {}) {
   let score = 0;
   const why = [];
   const add = (n, text) => {
@@ -52,12 +70,17 @@ export function scoreCoin(s, { level, trend1h, holders } = {}) {
   }
 
   // Holder (maks 35): bagian paling penting melawan rug. Top 10 dinilai bertahap, tidak patah.
+  const warn = youngHolderWarnings(holders, ageMin);
+  const flat = warn.some((w) => w.startsWith('holder terlalu rata'));
   if (holders && !holders.unchecked) {
     const t = holders.top10Pct;
-    add(t == null ? 0 : t < 15 ? 15 : t < 20 ? 12 : t < 25 ? 8 : t < 30 ? 3 : 0, 'sebaran holder');
+    if (flat) add(-10, 'holder terlalu rata di koin < 1 jam');
+    else add(t == null ? 0 : t < 15 ? 15 : t < 20 ? 12 : t < 25 ? 8 : t < 30 ? 3 : 0, 'sebaran holder');
     const known = holderDataKnown(holders);
     add(!known.links ? 0 : holders.bundleSize <= 1 && holders.clusterSize <= 1 ? 10 : holders.bundleSize <= 2 && holders.clusterSize <= 2 ? 4 : 0, 'tanpa bundle/cluster');
-    add(holders.devPct === 0 ? 5 : holders.devPct != null && holders.devPct <= 5 ? 3 : 0, 'dev sudah lepas');
+    const young = ageMin != null && ageMin < YOUNG_MIN;
+    if (young && holders.devPct === 0) why.push('0 dev 0% di koin < 1 jam (pembuat sudah jual semua)');
+    else add(holders.devPct === 0 ? 5 : holders.devPct != null && holders.devPct <= 5 ? 3 : 0, 'dev sudah lepas');
     add(known.ages && holders.freshWallets <= 2 ? 5 : 0, 'holder bukan wallet baru');
   }
 
@@ -67,6 +90,8 @@ export function scoreCoin(s, { level, trend1h, holders } = {}) {
   if ((!holders || holders.unchecked) && tier === 'kuat') tier = 'sedang';
   // Sumber dana holder tidak terbaca = belum terbukti bersih: paling tinggi SEDANG
   if (tier === 'kuat' && !holderDataKnown(holders).links) tier = 'sedang';
+  // Holder terlalu rata di koin muda: tanda waspada, paling tinggi SEDANG
+  if (flat && tier === 'kuat') tier = 'sedang';
   // Harga 5 menit sedang turun: tidak boleh KUAT
   if (pc5 != null && pc5 < 0 && tier === 'kuat') tier = 'sedang';
   return { score, tier, why };

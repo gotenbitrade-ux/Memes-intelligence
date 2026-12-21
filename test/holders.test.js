@@ -257,3 +257,30 @@ test('penilaian ulang KUAT mengangkat label yang tadinya tertahan', () => {
   assert.equal(c.tier, 'kuat');
   assert.equal(c.bestTier, 'kuat');
 });
+
+test('skor v4: Pump Classic (KUAT di umur 21 menit, lalu jatuh 99%) tidak lagi KUAT; koin lama tidak berubah', async () => {
+  const { scoreCoin } = await import('../src/score.js');
+  // Angka saat sinyal: MC $125,8K, likuiditas $41,5K, beli:jual 5m 130:39, rata-rata $112, harga 5m +10,9%
+  const pumpc = { buys5m: 130, sells5m: 39, volume5mUsd: 18928, volume1hUsd: 209000, liquidityUsd: 41494, priceChange5m: 10.9 };
+  const h = { ...READ, top10Pct: 7.6, maxHolderPct: 0.8, devPct: 0, bundleSize: 1, clusterSize: 2, freshWallets: 0 };
+  const lama = scoreCoin(pumpc, { level: 'strong', holders: h });
+  const muda = scoreCoin(pumpc, { level: 'strong', holders: h, ageMin: 21 });
+  assert.equal(muda.score, lama.score - 30); // -15 sebaran, -10 holder terlalu rata, -5 dev
+  assert.notEqual(muda.tier, 'kuat');
+  assert.ok(muda.why.some((w) => w.includes('holder terlalu rata')));
+  assert.ok(muda.why.some((w) => w.includes('dev 0%')));
+  // Koin yang sudah lulus > 1 jam dinilai seperti biasa
+  assert.equal(scoreCoin(pumpc, { level: 'strong', holders: h, ageMin: 90 }).score, lama.score);
+  // Holder sehat tapi tidak terlalu rata (top 10 12%) di koin muda: tidak kena hukuman sebaran, hanya dev 0% tidak dapat poin
+  const sehat = { ...h, top10Pct: 12, maxHolderPct: 2.4 };
+  assert.equal(scoreCoin(pumpc, { level: 'strong', holders: sehat, ageMin: 21 }).score, scoreCoin(pumpc, { level: 'strong', holders: sehat }).score - 5);
+});
+
+test('skor v4: koin muda dengan holder terlalu rata paling tinggi SEDANG walau skornya tinggi', async () => {
+  const { scoreCoin } = await import('../src/score.js');
+  const s = { buys5m: 300, sells5m: 100, volume5mUsd: 40000, volume1hUsd: 200000, liquidityUsd: 60000, priceChange5m: 12 };
+  const h = { ...READ, top10Pct: 8, maxHolderPct: 1, devPct: 2, bundleSize: 1, clusterSize: 1, freshWallets: 0 };
+  const r = scoreCoin(s, { level: 'strong', trend1h: true, holders: h, ageMin: 30 });
+  assert.equal(r.tier, 'sedang');
+  assert.ok(r.score >= 70); // skornya sendiri cukup untuk KUAT, tapi ditahan di SEDANG
+});
