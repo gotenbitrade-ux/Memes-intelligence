@@ -41,6 +41,7 @@ const COLUMNS = [
   'website TEXT',
   'score REAL', 'tier TEXT', 'best_tier TEXT', 'score_why TEXT', // label KUAT/SEDANG/LEMAH
   'holders_json TEXT', // hasil cek holder (top 10, dev, bundle, cluster)
+  'live_count INTEGER', // berapa kali masuk kolom "Sedang bersinyal"
   'last_active_at INTEGER', // terakhir kali ramai (dasar masa pantau 24 jam)
   'source TEXT', // migration (kabar lulus PumpPortal) | trending (GeckoTerminal)
   'updated_at INTEGER',
@@ -255,6 +256,7 @@ export function openDb(path) {
         score: m.score ?? null, tier: m.tier || null, best_tier: m.bestTier || null,
         score_why: (m.scoreWhy || []).join(', '),
         holders_json: m.holders ? JSON.stringify({ ...m.holders, bad: m.holderBad || [] }) : null,
+        live_count: m.liveCount || 0,
         last_active_at: m.lastActiveAt ?? null,
         source: m.source || 'migration',
         updated_at: Date.now(),

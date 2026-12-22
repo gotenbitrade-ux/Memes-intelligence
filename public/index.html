@@ -171,6 +171,7 @@
   .tag { flex:0 0 auto; font-size:10px; font-weight:800; letter-spacing:.04em; padding:1px 6px; border-radius:6px; border:1.5px solid; }
   .tag.strong, .tag.t-kuat { color:var(--green); border-color:var(--green); } .tag.candidate, .tag.t-sedang { color:var(--yellow); border-color:var(--yellow); }
   .tag.v-waspada { color:var(--yellow); border-color:var(--yellow); } .tag.v-bahaya { color:var(--red); border-color:var(--red); } .tag.v-menunggu { color:var(--dim); border-color:var(--dim2); }
+  .tag.again { color:var(--text, #fff); border-color:var(--line); }
   .tag.t-lemah { color:var(--dim); border-color:var(--dim2); }
   .av.t-kuat .img { border-color:var(--green); } .av.t-sedang .img { border-color:var(--yellow); }
   .bt-kuat { background:var(--green-d); color:var(--green); } .bt-sedang { background:var(--yellow-d); color:var(--yellow); } .bt-lemah { background:var(--card2); color:var(--dim); }
@@ -336,7 +337,7 @@ function coinCard(c) {
   return `<div class="row" data-mint="${esc(c.mint)}">
     <div class="av ${c.status !== 'watching' ? 't-' + esc(c.tier || '') : ''}">${avatar(c)}${sm.length ? `<span class="pill" title="smart money">🧠 ${sm.length}</span>` : ''}</div>
     <div class="rmid">
-      <div class="rl1"><span class="n">${esc(c.name || c.symbol) || '?'}</span>${tagText[c.tier] && c.status !== 'watching' ? `<span class="tag t-${c.tier}">${tagText[c.tier]}</span>` : ''}</div>
+      <div class="rl1"><span class="n">${esc(c.name || c.symbol) || '?'}</span>${tagText[c.tier] && c.status !== 'watching' ? `<span class="tag t-${c.tier}">${tagText[c.tier]}</span>` : ''}${view === 'live' && c.live_count >= 2 ? `<span class="tag again" title="sudah ${Number(c.live_count)} kali masuk kolom Sedang bersinyal">🔁 ${Number(c.live_count)}</span>` : ''}</div>
       <div class="rl2"><span class="tk">${esc(c.symbol)}</span><span class="ag">🌱 ${ageShort(c.created_at)}</span>${socials}</div>
       <div class="rl3"><span title="beli/jual 5 menit">🛒<b class="g">${c.buys_5m || 0}</b>/<b class="r">${c.sells_5m || 0}</b></span><span title="rata-rata per transaksi">💵<b>$${(Number(c.avg_trade_5m_usd) || 0).toFixed(0)}</b></span><span title="likuiditas">💧<b>$${su(c.liquidity_usd)}</b></span><span class="${cls(c.price_change_5m)}">${pct(c.price_change_5m)} 5m</span></div>
       ${flags.length ? `<div class="rflags">${flags.join('')}</div>` : ''}

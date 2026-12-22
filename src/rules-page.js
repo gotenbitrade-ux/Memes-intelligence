@@ -5,6 +5,7 @@ import { config as c } from './config.js';
 import { LP_WALLET_LIMIT } from './holders.js';
 
 export const CHANGELOG = [
+  ['2026-12-22', 'Tanda 🔁 di tab ⚡ Sedang bersinyal: berapa kali koin masuk ke kolom itu (permintaan pemilik). Masuk pertama tanpa tanda, kedua kali 🔁 2, dan seterusnya. Hanya penanda: label, skor, dan syarat sinyal tidak berubah.'],
   ['2026-12-22', 'Holder terlalu rata sekarang DITOLAK, bukan hanya diturunkan skornya: 10 holder teratas pegang < 10% supply = tidak ada sinyal, dan koin tidak dikirim ke Haiku (dulu batasnya 3%). Alasan (43 sinyal 20–22 Des yang data holdernya terbaca): 9 dari 10 koin di bawah 10% jatuh ≥ 95% (brrrrrr, PUMPC 2x, GOOSE, CTOLY, SCLAUDE, Patience, DEDZO, Nietzsche), sedangkan di atas 10% hanya 5 dari 33. Biayanya: GOOSE, SCLAUDE, CTOLY, dan MYSANTA sempat naik 1,4–2,3x sebelum jatuh dan akan ikut tersaring. Batas 10% dipilih setelah melihat data yang sama, jadi harus dibuktikan di koin baru: koin yang ditolak karena aturan ini tetap diikuti harganya dan ada di file unduhan data belajar (koin_ditolak_holder_rata).'],
   ['2026-12-22', 'Telegram tidak lagi hanya untuk KUAT: tiap koin yang diberi SEDANG atau KUAT oleh detektor atau Haiku dikirim sekali, dengan label dari keduanya, MC saat sinyal, alamat mint, dan tautan langsung ke panel beli di web (permintaan pemilik, supaya bisa langsung beli di paper trade). Pesan baru hanya kalau naik ke KUAT; pesan susulan kalau Haiku menurunkan penilaian. Label dan syarat sinyal tidak berubah.'],
   ['2026-12-22', `Cek likuiditas (token LP): web kini membaca sendiri dari blockchain siapa yang memegang token LP pool, bukan hanya menganggap pool resmi pasti aman. Token LP dibakar atau dipegang program pump.fun = aman. Wallet memegang ≥ ${LP_WALLET_LIMIT}% token LP = likuiditas bisa ditarik, koin tidak diberi sinyal. Status LP belum terbaca = paling tinggi SEDANG. Hasilnya juga dikirim ke Haiku. Catatan: cek ini hanya mencegah likuiditas dicabut; koin dengan LP aman tetap bisa jatuh karena holder menjual besar-besaran.`],
@@ -103,6 +104,7 @@ export function rulesHtml() {
       `📲 Pembelian baru oleh wallet yang 🔔-nya dinyalakan dikirim ke Telegram, sekali per wallet per koin, termasuk yang WASPADA/BAHAYA (putusannya tertulis di pesan). Nilai di bawah $${c.smartNotify.minUsd} dilewati karena sering berupa token kiriman spam. Token yang dikirim orang lain (wallet tidak membayar apa pun) juga tidak dikirim, berapa pun nilainya.`,
     ]],
     ['5. Tanda waspada di daftar koin', [
+      '🔁 <b>angka</b> (tab Sedang bersinyal): sudah berapa kali koin masuk ke kolom itu. Masuk pertama tidak diberi tanda.',
       '🤖 <b>bot</b>: transaksi banyak tapi receh. Koin ini disembunyikan.',
       `💧 <b>likuiditas tipis</b>: likuiditas < ${usd(c.minLiquidityUsd)}. Koin ini disembunyikan.`,
       '📉 <b>jual menang</b>: transaksi jual lebih banyak dari beli dalam 5 menit.',

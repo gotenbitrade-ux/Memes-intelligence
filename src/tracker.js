@@ -40,6 +40,9 @@ export function createTracker(cfg) {
       holders: info.holders || null,
       aiVerdict: info.aiVerdict || null, // penilaian Haiku: kuat | sedang | lemah | tolak
       bestTier: info.bestTier || null,
+      // Berapa kali koin masuk kolom "Sedang bersinyal" (tidak bersinyal -> bersinyal = 1 kali masuk)
+      liveCount: info.liveCount || 0,
+      wasLive: !!info.wasLive,
     };
     coins.set(mint, c);
     return c;
@@ -75,6 +78,10 @@ export function createTracker(cfg) {
       holders: row.holders_json ? safeJson(row.holders_json) : null,
       bestTier: row.best_tier || null,
       source: row.source || 'migration',
+      // Koin bersinyal dari sebelum penghitung ini ada: minimal pernah masuk 1 kali
+      liveCount: row.live_count || (row.signal_at ? 1 : 0),
+      // Restart server bukan "keluar lalu masuk lagi"
+      wasLive: row.status === 'strong' || row.status === 'candidate',
     });
   }
 
@@ -105,8 +112,17 @@ export function createTracker(cfg) {
     return c;
   }
 
-  // Nilai satu koin dari foto terakhirnya.
+  // Nilai koin, lalu hitung kalau ia baru masuk kolom "Sedang bersinyal".
   function evaluate(c, now = Date.now()) {
+    const level = judgeCoin(c, now);
+    const live = level !== 'watching';
+    if (live && !c.wasLive) c.liveCount++;
+    c.wasLive = live;
+    return level;
+  }
+
+  // Nilai satu koin dari foto terakhirnya.
+  function judgeCoin(c, now) {
     const s = c.snap;
     c.flags = [];
     if (!s) {
@@ -283,6 +299,7 @@ export function createTracker(cfg) {
       aiVerdict: c.aiVerdict || null,
       rugged: !!s.rugged,
       bestTier: c.bestTier || null,
+      liveCount: c.liveCount,
       scoreWhy: c.scoreWhy || [],
     };
   }
