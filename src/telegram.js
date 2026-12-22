@@ -3,9 +3,8 @@
 // chat otomatis terdaftar. Opsional: TELEGRAM_CHAT_ID untuk langsung isi chat tujuan.
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
-const API = (m) => `https://api.telegram.org/bot${TOKEN}/${m}`;
 
-export function createTelegram(db, { log = () => {}, fetchImpl = fetch } = {}) {
+export function createTelegram(db, { log = () => {}, fetchImpl = fetch, token = TOKEN } = {}) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS tg_chats (chat_id TEXT PRIMARY KEY, name TEXT, added_at INTEGER);
     CREATE TABLE IF NOT EXISTS tg_sent (mint TEXT PRIMARY KEY, at INTEGER);
@@ -16,14 +15,40 @@ export function createTelegram(db, { log = () => {}, fetchImpl = fetch } = {}) {
       db.prepare('INSERT OR IGNORE INTO tg_chats (chat_id, name, added_at) VALUES (?, ?, ?)').run(id, 'env', Date.now());
     }
   }
-  const enabled = !!TOKEN;
+  const enabled = !!token;
   const chats = () => db.prepare('SELECT chat_id FROM tg_chats').all().map((r) => r.chat_id);
 
   async function call(method, body) {
-    const res = await fetchImpl(API(method), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const res = await fetchImpl(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const j = await res.json().catch(() => ({}));
     if (!j.ok) throw new Error(`telegram ${method}: ${j.description || res.status}`);
     return j.result;
+  }
+
+  // PEMILIK = TELEGRAM_CHAT_ID pertama, atau chat pertama yang terdaftar. Disimpan supaya tidak berpindah ke orang lain.
+  function ownerId() {
+    const env = (process.env.TELEGRAM_CHAT_ID || '').split(',').map((x) => x.trim()).filter(Boolean)[0];
+    if (env) return env;
+    const saved = db.prepare("SELECT v FROM tg_state WHERE k = 'owner'").get()?.v;
+    if (saved) return saved;
+    const first = db.prepare('SELECT chat_id FROM tg_chats ORDER BY added_at, rowid LIMIT 1').get()?.chat_id;
+    if (first) db.prepare("INSERT OR IGNORE INTO tg_state (k, v) VALUES ('owner', ?)").run(first);
+    return first || null;
+  }
+  let handlers = {};
+  const setOwnerHandlers = (h) => { handlers = h || {}; };
+
+  // Kirim hanya ke pemilik (opsional dengan tombol). true kalau diterima
+  async function sendOwner(text, buttons = []) {
+    const id = enabled ? ownerId() : null;
+    if (!id || !chats().includes(id)) return false;
+    try {
+      await call('sendMessage', { chat_id: id, text, parse_mode: 'HTML', disable_web_page_preview: true, ...(buttons.length ? { reply_markup: { inline_keyboard: buttons } } : {}) });
+      return true;
+    } catch (e) {
+      log('telegram kirim ke pemilik gagal', e.message);
+      return false;
+    }
   }
 
   async function sendAll(text) {
@@ -45,13 +70,22 @@ export function createTelegram(db, { log = () => {}, fetchImpl = fetch } = {}) {
     const offset = Number(db.prepare("SELECT v FROM tg_state WHERE k = 'offset'").get()?.v || 0);
     let updates = [];
     try {
-      updates = await call('getUpdates', { offset, timeout: 0, allowed_updates: ['message'] });
+      updates = await call('getUpdates', { offset, timeout: 0, allowed_updates: ['message', 'callback_query'] });
     } catch (e) {
       log(e.message);
       return;
     }
     for (const u of updates) {
       db.prepare("INSERT INTO tg_state (k, v) VALUES ('offset', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(String(u.update_id + 1));
+      const cb = u.callback_query;
+      if (cb) {
+        // Tombol hanya berlaku dari pemilik
+        const isOwner = String(cb.from?.id) === ownerId() && String(cb.message?.chat?.id) === ownerId();
+        const reply = isOwner ? handlers.onButton?.(cb.data) : null;
+        await call('answerCallbackQuery', { callback_query_id: cb.id, text: reply ? undefined : 'Tombol ini hanya untuk pemilik.' }).catch(() => {});
+        if (reply) await call('sendMessage', { chat_id: cb.message.chat.id, text: reply }).catch((e) => log(e.message));
+        continue;
+      }
       const m = u.message;
       if (!m?.chat?.id) continue;
       const text = (m.text || '').trim();
@@ -73,6 +107,9 @@ export function createTelegram(db, { log = () => {}, fetchImpl = fetch } = {}) {
       } else if (text.startsWith('/stop')) {
         db.prepare('DELETE FROM tg_chats WHERE chat_id = ?').run(String(m.chat.id));
         await call('sendMessage', { chat_id: m.chat.id, text: 'Notifikasi dihentikan. Kirim /start untuk mengaktifkan lagi.' }).catch(() => {});
+      } else if (String(m.chat.id) === ownerId() && String(m.from?.id) === ownerId()) {
+        const reply = handlers.onText?.(text);
+        if (reply) await call('sendMessage', { chat_id: m.chat.id, text: reply }).catch((e) => log(e.message));
       }
     }
   }
@@ -127,7 +164,7 @@ export function createTelegram(db, { log = () => {}, fetchImpl = fetch } = {}) {
     return sent > 0;
   }
 
-  return { enabled, pollUpdates, notifySignal, notifyHaiku, notifySmartBuy, sendLabel, chatCount: () => chats().length };
+  return { enabled, sendOwner, setOwnerHandlers, ownerId, pollUpdates, notifySignal, notifyHaiku, notifySmartBuy, sendLabel, chatCount: () => chats().length };
 }
 
 const siteUrlOf = () => process.env.SITE_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : '');

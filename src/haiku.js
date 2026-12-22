@@ -116,6 +116,7 @@ export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY
     return run;
   };
   let evaluating = false;
+  let evalErr = ''; // sebab evaluasi harian terakhir gagal ('' = tidak gagal)
 
   // Satu permintaan ke API. Mengembalikan objek JSON dari jawaban Haiku.
   // Dicatat "berhasil" di haiku_usage HANYA kalau jawabannya utuh (tidak terpotong) dan JSON-nya terbaca;
@@ -253,6 +254,7 @@ export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY
   // Evaluasi harian: baca jurnal 24 jam (yang hasilnya sudah 24 jam berjalan), tulis laporan & usulan pelajaran
   async function dailyEval({ paperRows = [], haikuPaperRows = [], now = Date.now(), force = false } = {}) {
     if (!cfg.enabled || !apiKey || evaluating) return null;
+    evalErr = '';
     const day = wibDay(now);
     if (!force && store.db.prepare('SELECT 1 FROM haiku_reports WHERE day = ?').get(day)) return null;
     if (store.overBudget(now)) return null;
@@ -276,7 +278,7 @@ export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY
       }));
       const lessons = store.lessons().filter((l) => l.status !== 'dibuang').map((l) => ({ id: l.id, status: l.status, teks: l.text }));
       const user = JSON.stringify({ jurnal_3_hari: rows, paper_trade_pemilik: paper, paper_trade_milikmu: own, pelajaran: lessons });
-      const j = await enqueue(() => call('evaluasi', EVAL_SYSTEM.replace('{MIN}', String(cfg.minSamplesForLesson)), user, 1500));
+      const j = await enqueue(() => call('evaluasi', EVAL_SYSTEM.replace('{MIN}', String(cfg.minSamplesForLesson)), user, 2500));
       store.db.prepare('INSERT OR REPLACE INTO haiku_reports (day, created_at, summary, proposals) VALUES (?, ?, ?, ?)')
         .run(day, now, String(j.ringkasan || '').slice(0, 3000), JSON.stringify((j.usulan_aturan_detektor || []).map(String).slice(0, 10)));
       const ins = store.db.prepare("INSERT INTO haiku_lessons (created_at, updated_at, status, text, setup, evidence, samples) VALUES (?, ?, 'usulan', ?, ?, ?, ?)");
@@ -291,14 +293,15 @@ export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY
       log(`[HAIKU] evaluasi harian ${day} selesai`);
       return day;
     } catch (e) {
-      log('haiku eval error', e?.message || e);
+      evalErr = String(e?.message || e);
+      log('haiku eval error', evalErr);
       return null;
     } finally {
       evaluating = false;
     }
   }
 
-  return { judge, dailyEval, enabled: !!(cfg.enabled && apiKey) };
+  return { judge, dailyEval, evalError: () => evalErr, enabled: !!(cfg.enabled && apiKey) };
 }
 
 // Setujui / buang / aktifkan lagi pelajaran (dari tombol di /belajar)

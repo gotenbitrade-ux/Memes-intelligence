@@ -117,6 +117,7 @@ export const config = {
     dailyBudgetUsd: Number(process.env.HAIKU_DAILY_USD || 0.2), // stop otomatis kalau biaya hari ini lewat batas
     maxCallsPerDay: Number(process.env.HAIKU_MAX_CALLS || 150), // stop otomatis kalau panggilan hari ini lewat batas (termasuk yang gagal)
     maxSignalAgeMs: 60 * 60 * 1000, // hanya nilai koin yang sinyalnya < 1 jam (data masih segar)
+    evalAt: '05:50', // jam evaluasi harian Haiku (WIB), laporannya dikirim ke Telegram pemilik
     maxLessons: 15, // maksimal pelajaran aktif
     minSamplesForLesson: 20, // pelajaran baru butuh minimal sekian koin dengan setup yang sama
     missedMult: 5, // koin yang DITOLAK Haiku tapi sempat naik >= 5x = peluang terlewat

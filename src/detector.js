@@ -20,6 +20,7 @@ import { checkBuy } from './buy-check.js';
 import { createSmartNotifier } from './smart-notify.js';
 import { createHaikuStore } from './haiku-store.js';
 import { createJudge, rejudgeInfo } from './haiku.js';
+import { createEvalNotifier } from './eval-notify.js';
 import { createHaikuPaper } from './haiku-paper.js';
 
 const store = openDb(config.dbPath);
@@ -44,18 +45,19 @@ const judge = createJudge({
     await labelNotify.check(fresh, { reason: d.reason, setup: d.setup, redFlags: d.redFlags, paper }).catch((e) => log('telegram error', e?.message || e));
   },
 });
-if (judge.enabled) {
-  // Evaluasi harian Haiku: sekali sehari mulai 09.00 WIB (setelah evaluasi detektor 08.47)
-  setInterval(() => {
-    if (new Date(Date.now() + 7 * 3600e3).getUTCHours() >= 9) judge.dailyEval({ paperRows: paper.list(), haikuPaperRows: haikuPaper.list() });
-  }, 10 * 60 * 1000);
-}
 const smartHolderQueue = new Map(); // mint -> pairAddress (koin dibeli smart money, perlu cek holder)
 const telegram = createTelegram(store.db, { log: (...a) => console.log(new Date().toISOString(), ...a) });
 const SITE_URL = process.env.SITE_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : '');
 const labelNotify = createLabelNotifier({
   db: store.db, telegram, haiku, haikuEnabled: judge.enabled, siteUrl: SITE_URL, log: (...a) => console.log(new Date().toISOString(), ...a),
 });
+// Evaluasi harian Haiku (config.haiku.evalAt WIB): jalan sendiri, laporan ke Telegram pemilik
+const evalNotify = createEvalNotifier({
+  db: store.db, haiku, judge, telegram, cfg: config.haiku, siteUrl: SITE_URL,
+  paperRows: () => paper.list(), haikuPaperRows: () => haikuPaper.list(), log: (...a) => console.log(new Date().toISOString(), ...a),
+});
+telegram.setOwnerHandlers({ onButton: evalNotify.onButton, onText: evalNotify.onText });
+if (judge.enabled) setInterval(() => evalNotify.tick(), 60 * 1000);
 if (telegram.enabled) {
   setInterval(() => telegram.pollUpdates(), 20000);
   setTimeout(() => telegram.pollUpdates(), 5000);
