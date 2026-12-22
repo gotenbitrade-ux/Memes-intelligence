@@ -109,17 +109,17 @@ export function openDb(path) {
   const expireStmt = db.prepare("UPDATE coins SET status = 'expired' WHERE mint = ?");
 
   const sigCols = new Set(db.prepare("SELECT name FROM pragma_table_info('signal_log')").all().map((r) => r.name));
-  for (const [n, t] of [['top10_pct', 'REAL'], ['max_holder_pct', 'REAL'], ['dev_pct', 'REAL'], ['bundle_size', 'INTEGER'], ['cluster_size', 'INTEGER'], ['fresh_wallets', 'INTEGER'], ['tier', 'TEXT'], ['best_tier', 'TEXT'], ['score', 'REAL'], ['rugged_at', 'INTEGER']]) {
+  for (const [n, t] of [['top10_pct', 'REAL'], ['max_holder_pct', 'REAL'], ['dev_pct', 'REAL'], ['bundle_size', 'INTEGER'], ['cluster_size', 'INTEGER'], ['fresh_wallets', 'INTEGER'], ['tier', 'TEXT'], ['best_tier', 'TEXT'], ['score', 'REAL'], ['rugged_at', 'INTEGER'], ['burned_pct', 'REAL'], ['dev_burned_pct', 'REAL']]) {
     if (!sigCols.has(n)) db.exec(`ALTER TABLE signal_log ADD COLUMN ${n} ${t}`);
   }
   const sigInsert = db.prepare(`INSERT OR IGNORE INTO signal_log (mint, symbol, name, image_url, pair_url, pair_address,
     level, best_level, trend1h, source, signal_at, signal_mcap, age_min, buys5m, sells5m, avg_trade, liquidity,
     vol5m, vol1h, pc5m, pc1h, peak_mcap, peak_at, low_mcap, low_at, last_mcap, last_at,
-    top10_pct, max_holder_pct, dev_pct, bundle_size, cluster_size, fresh_wallets, tier, best_tier, score)
+    top10_pct, max_holder_pct, dev_pct, bundle_size, cluster_size, fresh_wallets, tier, best_tier, score, burned_pct, dev_burned_pct)
     VALUES (:mint, :symbol, :name, :image_url, :pair_url, :pair_address, :level, :level, :trend1h, :source, :signal_at,
     :signal_mcap, :age_min, :buys5m, :sells5m, :avg_trade, :liquidity, :vol5m, :vol1h, :pc5m, :pc1h,
     :signal_mcap, :signal_at, :signal_mcap, :signal_at, :signal_mcap, :signal_at,
-    :top10_pct, :max_holder_pct, :dev_pct, :bundle_size, :cluster_size, :fresh_wallets, :tier, :tier, :score)`);
+    :top10_pct, :max_holder_pct, :dev_pct, :bundle_size, :cluster_size, :fresh_wallets, :tier, :tier, :score, :burned_pct, :dev_burned_pct)`);
   const sigTrack = db.prepare(`UPDATE signal_log SET
     peak_at = CASE WHEN :mcap > peak_mcap THEN :now ELSE peak_at END,
     peak_mcap = MAX(peak_mcap, :mcap),
@@ -172,6 +172,7 @@ export function openDb(path) {
         top10_pct: m.holders?.top10Pct ?? null, max_holder_pct: m.holders?.maxHolderPct ?? null,
         dev_pct: m.holders?.devPct ?? null, bundle_size: m.holders?.bundleSize ?? null,
         cluster_size: m.holders?.clusterSize ?? null, fresh_wallets: m.holders?.freshWallets ?? null,
+        burned_pct: m.holders?.burnedPct ?? null, dev_burned_pct: m.holders?.devBurnedPct ?? null,
         tier: m.tier || null, score: m.score ?? null,
       });
     },

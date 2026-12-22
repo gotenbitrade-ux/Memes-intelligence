@@ -12,6 +12,7 @@
 // RPC gratis: kalau satu sibuk/menolak, pindah ke yang lain. SOLANA_RPC (mis. Helius gratis) dipakai duluan.
 import { rpcFromEnv } from './rpc-url.js';
 import { createOrigins } from './origins.js';
+import { burnedPct, INCINERATOR, MIN_BURN_PCT } from './burns.js';
 import { b58encode, checkLp, judgePool, parsePool } from './pool.js';
 const DEFAULT_RPCS = [
   rpcFromEnv(process.env.HOLDER_RPC),
@@ -69,7 +70,7 @@ function maxGroup(values) {
   return best;
 }
 
-export async function checkHolders(mint, pairAddress, { rpc = makeRpc(), now = Date.now(), suspects = [], origins = createOrigins() } = {}) {
+export async function checkHolders(mint, pairAddress, { rpc = makeRpc(), now = Date.now(), suspects = [], origins = createOrigins(), burns = null } = {}) {
   const supplyRes = await rpc('getTokenSupply', [mint]);
   const supply = Number(supplyRes?.value?.uiAmount) || 0;
   if (!supply) throw new Error('supply tidak terbaca');
@@ -86,7 +87,7 @@ export async function checkHolders(mint, pairAddress, { rpc = makeRpc(), now = D
   const lp = await checkLp(mint, pairAddress, gate.pool, rpc);
   if (lp.lpStatus === 'diperiksa') lp.lpStatus = lp.lpWalletPct >= LP_WALLET_LIMIT ? 'bahaya' : 'aman';
   try {
-    return { ...(await readHolders(mint, pairAddress, gate.pool, { rpc, now, suspects, supply, origins })), ...lp };
+    return { ...(await readHolders(mint, pairAddress, gate.pool, { rpc, now, suspects, supply, origins, burns, decimals: supplyRes?.value?.decimals })), ...lp };
   } catch (e) {
     e.poolOk = true; // pool sudah terbukti resmi, hanya data holder yang gagal terbaca
     throw e;
@@ -96,7 +97,7 @@ export async function checkHolders(mint, pairAddress, { rpc = makeRpc(), now = D
 // Wallet (bukan program/pembakaran) yang memegang >= 10% token LP bisa mencabut likuiditas berarti
 export const LP_WALLET_LIMIT = 10;
 
-async function readHolders(mint, pairAddress, pool, { rpc, now, suspects, supply, origins }) {
+async function readHolders(mint, pairAddress, pool, { rpc, now, suspects, supply, origins, burns, decimals }) {
 
   const largest = (await rpc('getTokenLargestAccounts', [mint]))?.value || [];
   const accs = largest.filter((a) => a.address !== pool?.poolBaseTokenAccount);
@@ -152,7 +153,20 @@ async function readHolders(mint, pairAddress, pool, { rpc, now, suspects, supply
   }
   const devFunded = pool?.coinCreator ? funders.filter((f) => f === pool.coinCreator).length : 0;
 
+  // Pembakaran (hanya tanda, tidak ikut dinilai). Gagal terbaca = tidak menggagalkan cek holder.
+  const burned = burnedPct(supply, holders.filter((h) => h.owner === INCINERATOR).reduce((s, h) => s + h.pct, 0));
+  let devBurn = {};
+  if (burns && burned >= MIN_BURN_PCT && pool?.coinCreator) {
+    try {
+      devBurn = await burns.read(rpc, mint, pool.coinCreator, decimals);
+    } catch (e) {
+      devBurn = { devBurnError: String(e?.message || e).slice(0, 120) };
+    }
+  }
+
   return {
+    burnedPct: burned,
+    ...devBurn,
     at: now,
     poolOk: true,
     holdersChecked: top.length,

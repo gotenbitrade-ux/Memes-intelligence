@@ -67,6 +67,8 @@
   .kv div { background:var(--card2); border-radius:9px; padding:6px 8px; min-width:0; }
   .kv span { display:block; color:var(--dim2); font-size:10px; }
   .kv b { font-size:13px; white-space:nowrap; }
+  .tag.burn { background:var(--green-d); color:var(--green); } .tag.burn0 { background:var(--card2, #1c1f25); color:var(--dim); }
+  .burnline { margin-top:8px; padding:9px 11px; border-radius:10px; border:1px solid var(--line); font-size:13px; } .burnline.on { border-color:var(--green); } .burnline.on b { color:var(--green); } .burnline small { display:block; color:var(--dim); font-size:11px; margin-top:2px; }
   .up { color:var(--green) !important; } .down { color:var(--red) !important; }
   .flags { display:flex; flex-wrap:wrap; gap:5px; }
   .flag { font-size:11px; padding:2px 8px; border-radius:999px; background:var(--red-d); color:var(--red); }
@@ -347,7 +349,7 @@ function coinCard(c) {
   return `<div class="row" data-mint="${esc(c.mint)}">
     <div class="av ${c.status !== 'watching' ? 't-' + esc(c.tier || '') : ''}">${avatar(c)}${sm.length ? `<span class="pill" title="smart money">🧠 ${sm.length}</span>` : ''}</div>
     <div class="rmid">
-      <div class="rl1"><span class="n">${esc(c.name || c.symbol) || '?'}</span>${tagText[c.tier] && c.status !== 'watching' ? `<span class="tag t-${c.tier}">${tagText[c.tier]}</span>` : ''}${view === 'live' && c.live_count >= 2 ? `<span class="tag again" title="sudah ${Number(c.live_count)} kali masuk kolom Sedang bersinyal">🔁 ${Number(c.live_count)}</span>` : ''}</div>
+      <div class="rl1"><span class="n">${esc(c.name || c.symbol) || '?'}</span>${tagText[c.tier] && c.status !== 'watching' ? `<span class="tag t-${c.tier}">${tagText[c.tier]}</span>` : ''}${view === 'live' && c.live_count >= 2 ? `<span class="tag again" title="sudah ${Number(c.live_count)} kali masuk kolom Sedang bersinyal">🔁 ${Number(c.live_count)}</span>` : ''}${burnTag(c)}</div>
       <div class="rl2"><span class="tk">${esc(c.symbol)}</span><span class="ag">🌱 ${ageShort(c.created_at)}</span>${socials}</div>
       <div class="rl3"><span title="beli/jual 5 menit">🛒<b class="g">${c.buys_5m || 0}</b>/<b class="r">${c.sells_5m || 0}</b></span><span title="rata-rata per transaksi">💵<b>$${(Number(c.avg_trade_5m_usd) || 0).toFixed(0)}</b></span><span title="likuiditas">💧<b>$${su(c.liquidity_usd)}</b></span><span class="p5 ${cls(c.price_change_5m)}">${pct(c.price_change_5m)} 5m</span></div>
       ${flags.length ? `<div class="rflags">${flags.join('')}</div>` : ''}
@@ -434,6 +436,21 @@ function paperEvalBlock(p) {
     ${rowsDef.map(([k, fn]) => `<tr><td style="text-align:left">${k}</td><td>${fn(p.profit)}</td><td>${fn(p.loss)}</td></tr>`).join('')}</table></div>`;
 }
 
+// Tanda pembakaran: 🔥 hijau = terbukti dibakar dev, abu-abu = ada yang dibakar tapi bukan/belum terbukti dev
+const holdersOf = (c) => { try { return c.holders_json ? JSON.parse(c.holders_json) : null; } catch { return null; } };
+const burnNum = (n) => n.toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%';
+function burnTag(c) {
+  const h = holdersOf(c);
+  if (!h) return '';
+  if (h.devBurnedPct >= 0.1) return `<span class="tag burn">🔥 DEV ${burnNum(h.devBurnedPct)}</span>`;
+  return h.burnedPct >= 0.1 ? `<span class="tag burn0">🔥 ${burnNum(h.burnedPct)}</span>` : '';
+}
+function burnLine(h) {
+  if (h.devBurnedPct >= 0.1) return `<div class="burnline on">🔥 <b>Dev membakar ${burnNum(h.devBurnedPct)} suplai</b><small>${Number(h.devBurns)}× bakar · terakhir jam ${hhmm(h.devBurnAt)}${h.burnedPct > h.devBurnedPct + 0.1 ? ` · total dibakar ${burnNum(h.burnedPct)}` : ''}</small></div>`;
+  if (h.burnedPct >= 0.1) return `<div class="burnline">🔥 <b>${burnNum(h.burnedPct)} suplai sudah dibakar</b><small>belum terbukti dev yang membakar</small></div>`;
+  return '';
+}
+
 // Audit holder (gaya pump.fun): hasil cek gratis lewat RPC Solana
 function auditHtml(c) {
   let h = null;
@@ -451,6 +468,7 @@ function auditHtml(c) {
       ${cell('Sumber SOL sama', h.clusterSize + ' wallet', h.clusterSize >= 3)}
       ${cell('Wallet baru', h.freshWallets + '/' + h.holdersChecked, h.freshWallets >= 6)}
     </div>
+    ${burnLine(h)}
     ${(h.bad || []).length ? `<div class="flags" style="margin-top:8px">${h.bad.map((b) => `<span class="flag">🛑 ${esc(b)}</span>`).join('')}</div>` : '<p class="note">✅ Lolos cek holder.</p>'}
   </div>`;
 }

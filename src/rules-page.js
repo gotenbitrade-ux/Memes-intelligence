@@ -5,6 +5,7 @@ import { config as c } from './config.js';
 import { LP_WALLET_LIMIT } from './holders.js';
 
 export const CHANGELOG = [
+  ['2026-12-22', 'Tanda 🔥 pembakaran koin di daftar dan panel koin (permintaan pemilik). Hijau "DEV" = wallet dev sendiri terbukti membakar koinnya; abu-abu = suplai berkurang tapi belum terbukti dev. Dicatat juga di tiap sinyal supaya nanti bisa diuji. Hanya tanda: skor, label, saringan, dan penilaian Haiku tidak berubah.'],
   ['2026-12-22', 'Paper trade manual: tombol jual dihapus (permintaan pemilik). Posisi hanya ditutup oleh TP +50% atau SL −30%, supaya hasilnya murni dari aturan. Beli tetap manual. Reset saldo tetap mengarsipkan posisi terbuka.'],
   ['2026-12-22', 'Paper trade manual: tiap pembelian otomatis dijual semua saat untung bersih ≥ +50% atau rugi bersih ≤ −30% dari modal (permintaan pemilik, untuk menguji sinyal Haiku dengan aturan keluar yang sama). Harga dicek tiap 10 detik di server; jual manual tetap bisa. Trade sebelum ini tidak memakai TP/SL. Sinyal, skor, dan label tidak berubah.'],
   ['2026-12-22', 'Jurnal Haiku kini menyimpan data koin persis seperti yang dilihat Haiku saat menilai (permintaan pemilik), dan ikut di file unduhan data belajar. Gunanya: menguji model lain, misalnya Sonnet, dengan data yang sama. Penilaian lama tidak punya data ini. Syarat sinyal, skor, dan label tidak berubah.'],
