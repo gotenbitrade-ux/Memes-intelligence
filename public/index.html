@@ -484,7 +484,7 @@ function sheetHtml(c) {
       <h4>Beli virtual (paper trade)</h4>
       <div class="quick">${[25, 50, 100, 250].map((v) => `<button data-q="${v}">$${v}</button>`).join('')}</div>
       <div class="amt"><input id="amt" type="number" inputmode="decimal" min="1" step="1" value="${lastAmount}"><button class="btn buy" id="buyBtn">Beli</button></div>
-      <div class="note">🎯 Otomatis jual semua di <b>+50%</b> · 🛑 <b>-30%</b> dari modal.<br>Harga diambil langsung dari pool di blockchain saat tombol ditekan (cadangan: DexScreener) · biaya + slippage 1,5% · uang virtual, bukan uang asli.</div>
+      <div class="note">🎯 Otomatis jual semua di <b>+50%</b> · 🛑 <b>-30%</b> dari modal. Tidak bisa dijual manual.<br>Harga diambil langsung dari pool di blockchain saat tombol ditekan (cadangan: DexScreener) · biaya + slippage 1,5% · uang virtual, bukan uang asli.</div>
     </div>
     <button class="btn" id="blockBtn" style="width:100%;margin-top:12px;background:transparent;border:1px solid var(--line);color:var(--dim2)">🚫 Ini bot, keluarkan dari web</button>
     <div class="note">ATH dihitung dari cek tiap menit sejak koin lulus, jadi puncak sesaat di antara cek bisa terlewat.<br>Mint: ${esc(c.mint)}</div>`;
@@ -589,7 +589,7 @@ $('backdrop').onclick = closeSheet;
 /* ---------- Paper trade ---------- */
 function posCard(p) {
   const sells = p.status === 'open'
-    ? `<div class="sells"><button class="btn buy" data-more="${esc(p.mint)}">Beli lagi</button><button class="btn sell" data-sell="${p.id}" data-f="0.25">Jual 25%</button><button class="btn sell" data-sell="${p.id}" data-f="0.5">Jual 50%</button><button class="btn sell" data-sell="${p.id}" data-f="1">Jual semua</button></div>`
+    ? `<div class="sells"><button class="btn buy" data-more="${esc(p.mint)}">Beli lagi</button></div>`
     : '';
   const stale = p.status === 'open' && p.price_at && Date.now() - p.price_at > 3 * 60000;
   return `<div class="card">
@@ -815,13 +815,6 @@ $('grid').addEventListener('click', (e) => {
     if (coins.some((x) => x.mint === moreBtn.dataset.more)) openSheet(moreBtn.dataset.more);
     else toast('Koin ini sudah tidak ada di daftar pantau, jadi tidak bisa beli lagi.');
     return;
-  }
-  const sellBtn = e.target.closest('[data-sell]');
-  if (sellBtn) {
-    return act(sellBtn, async () => {
-      const p = await post('/api/paper/sell', { id: sellBtn.dataset.sell, fraction: sellBtn.dataset.f });
-      toast(`💰 Jual ${p.symbol} · untung/rugi ${money(p.pnl_usd)} (${pct(p.pnl_pct)})`);
-    });
   }
   const card = e.target.closest('.card[data-mint], .row[data-mint]');
   if (card) openSheet(card.dataset.mint);

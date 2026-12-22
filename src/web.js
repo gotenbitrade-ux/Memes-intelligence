@@ -156,11 +156,8 @@ createServer(async (req, res) => {
         await refreshPrice(coin.mint);
         return json(res, paper.buy({ mint: coin.mint, symbol: coin.symbol, name: coin.name, signalLevel: coin.best_tier || coin.tier || coin.signal_level || coin.status, pairUrl: coin.pair_url }, body.usd));
       }
-      if (url.pathname === '/api/paper/sell') {
-        const pos = paper.list().find((p) => p.id === Number(body.id));
-        if (pos) await refreshPrice(pos.mint);
-        return json(res, paper.sell(body.id, body.fraction));
-      }
+      // Jual manual ditiadakan (keputusan pemilik): hanya TP/SL yang menutup posisi, supaya uji sinyal tidak tercampur emosi
+      if (url.pathname === '/api/paper/sell') return json(res, { error: 'Jual manual sudah ditiadakan. Posisi ditutup otomatis oleh TP/SL.' }, 403);
       if (url.pathname === '/api/paper/reset') {
         paper.reset();
         return json(res, { ok: true });

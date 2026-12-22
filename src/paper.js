@@ -1,8 +1,8 @@
 // PAPER TRADE MANUAL: kamu sendiri yang klik Beli dan Jual, pakai saldo virtual.
-// Beli selalu manual. Jual: manual kapan saja, atau otomatis semua saat untung/rugi bersih kena TP/SL (config.paper).
+// Beli selalu manual. Jual hanya otomatis: semua dijual saat untung/rugi bersih kena TP/SL (config.paper).
 //
 // - Harga: dibaca dari pool saat tombol ditekan (web.js); di antaranya cek DexScreener tiap menit oleh mesin.
-// - Beli: harga terakhir + biaya/slippage. Jual 25% / 50% / semua: harga terakhir - biaya/slippage.
+// - Beli: harga terakhir + biaya/slippage. Jual: harga terakhir - biaya/slippage.
 // - Koin yang masih dipegang tetap dicek harganya walau masa pantau 24 jam sudah lewat.
 // Semua tersimpan di database, jadi mesin dan web melihat data yang sama dan tahan restart.
 import { tx as runTx } from './tx.js';
