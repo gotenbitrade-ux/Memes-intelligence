@@ -312,3 +312,25 @@ test('Haiku menerima peringatan holder rata & dev 0% untuk koin < 1 jam', async 
   const old = coinPayload({ ...young, graduatedAt: Date.now() - 3 * 3600e3 });
   assert.deepEqual(old.peringatan_holder, []);
 });
+
+test('jurnal menyimpan data persis yang dikirim ke Haiku (penilaian pertama & ulang), baris lama tetap aman', async () => {
+  const c = { ...config.haiku, enabled: true };
+  const db = new DatabaseSync(':memory:');
+  createHaikuStore(db, c).record({ mint: 'LAMA', verdict: 'lemah', mcap: 1 });
+  db.exec('ALTER TABLE haiku_journal DROP COLUMN input_json; ALTER TABLE haiku_rejudge DROP COLUMN input_json');
+  const h = createHaikuStore(db, c); // database lama dimigrasikan
+  const sent = [];
+  const j = createJudge({ store: h, cfg: c, apiKey: 'x', log: () => {}, fetchImpl: async (_, o) => {
+    sent.push(JSON.parse(o.body).messages[0].content.replace('Data koin (JSON):\n', ''));
+    return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: '{"label":"lemah","alasan":"x"}' }], stop_reason: 'end_turn', usage: {} }) };
+  } });
+  const m = { mint: 'Zpump', symbol: 'Z', marketCapUsd: 50000, detectorTier: 'sedang', holders: { top10Pct: 20, fundersKnown: 1 } };
+  await j.judge(m);
+  db.exec("UPDATE haiku_journal SET decided_at = decided_at - 600000 WHERE mint = 'Zpump'");
+  await j.judge({ ...m, detectorTier: 'kuat' }, [], { again: true });
+  const rows = h.journal();
+  assert.equal(sent.length, 2);
+  assert.equal(rows.find((r) => r.mint === 'Zpump' && !r.again).input_json, sent[0]);
+  assert.equal(rows.find((r) => r.mint === 'Zpump' && r.again).input_json, sent[1]);
+  assert.equal(rows.find((r) => r.mint === 'LAMA').input_json, null);
+});

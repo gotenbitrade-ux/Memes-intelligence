@@ -5,6 +5,7 @@ import { config as c } from './config.js';
 import { LP_WALLET_LIMIT } from './holders.js';
 
 export const CHANGELOG = [
+  ['2026-12-22', 'Jurnal Haiku kini menyimpan data koin persis seperti yang dilihat Haiku saat menilai (permintaan pemilik), dan ikut di file unduhan data belajar. Gunanya: menguji model lain, misalnya Sonnet, dengan data yang sama. Penilaian lama tidak punya data ini. Syarat sinyal, skor, dan label tidak berubah.'],
   ['2026-12-22', 'Evaluasi harian Haiku pindah dari 09.00 ke 05.50 WIB dan laporannya langsung dikirim ke Telegram pemilik (permintaan pemilik). Berjalan sendiri di server dengan kredit API. Pelajaran baru tetap butuh minimal 20 koin dan persetujuan pemilik, sekarang bisa lewat tombol atau balasan Telegram. Kalau evaluasi gagal 3x, pemilik diberi tahu. Syarat sinyal, skor, dan label tidak berubah.'],
   ['2026-12-22', 'Harga di panel koin dan harga tombol Beli/Jual paper trade kini dibaca langsung dari pool PumpSwap di blockchain (tanda ⛓️), karena DexScreener baru berganti sekitar tiap 30 detik. Kalau blockchain tidak terbaca, kembali ke DexScreener. Paper trade Haiku, sinyal, skor, dan label tidak berubah.'],
   ['2026-12-22', 'Tanda 🔁 di tab ⚡ Sedang bersinyal: berapa kali koin masuk ke kolom itu (permintaan pemilik). Masuk pertama tanpa tanda, kedua kali 🔁 2, dan seterusnya. Hanya penanda: label, skor, dan syarat sinyal tidak berubah.'],

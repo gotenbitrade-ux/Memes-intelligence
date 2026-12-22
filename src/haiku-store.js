@@ -77,6 +77,7 @@ export function createHaikuStore(db, cfg) {
   for (const t of ['haiku_journal', 'haiku_rejudge']) {
     const cols = db.prepare(`SELECT name FROM pragma_table_info('${t}')`).all().map((r) => r.name);
     if (!cols.includes('funders_known')) db.exec(`ALTER TABLE ${t} ADD COLUMN funders_known INTEGER`); // sumber dana holder yang terbaca saat dinilai
+    if (!cols.includes('input_json')) db.exec(`ALTER TABLE ${t} ADD COLUMN input_json TEXT`); // data persis yang dilihat Haiku saat menilai (bahan uji model lain)
   }
 
   // Koreksi data lama (sekali, aman diulang): sebelum 20 Des 22:46 UTC batas jawaban juri masih 400 token,
@@ -87,9 +88,9 @@ export function createHaikuStore(db, cfg) {
 
   const insertInto = (table) => db.prepare(`INSERT OR IGNORE INTO ${table}
     (mint, symbol, name, image_url, pair_url, decided_at, verdict, setup, reason, red_flags, invalidation,
-     detector_tier, mcap, peak_mcap, peak_at, low_mcap, low_at, last_mcap, last_at, lessons_used, funders_known)
+     detector_tier, mcap, peak_mcap, peak_at, low_mcap, low_at, last_mcap, last_at, lessons_used, funders_known, input_json)
     VALUES (:mint, :symbol, :name, :image_url, :pair_url, :now, :verdict, :setup, :reason, :red_flags, :invalidation,
-     :detector_tier, :mcap, :mcap, :now, :mcap, :now, :mcap, :now, :lessons_used, :funders_known)`);
+     :detector_tier, :mcap, :mcap, :now, :mcap, :now, :mcap, :now, :lessons_used, :funders_known, :input_json)`);
   const insertJournal = insertInto('haiku_journal');
   const insertRejudge = insertInto('haiku_rejudge');
   const trackStmts = ['haiku_journal', 'haiku_rejudge'].map((t) => db.prepare(`UPDATE ${t} SET
@@ -144,6 +145,7 @@ export function createHaikuStore(db, cfg) {
         detector_tier: d.detectorTier || null, mcap: Number(d.mcap) || 0,
         lessons_used: (d.lessonIds || []).join(','),
         funders_known: d.fundersKnown ?? null,
+        input_json: d.input ? JSON.stringify(d.input) : null,
       }).changes > 0;
     },
     // Ikuti harga koin yang sudah dinilai (48 jam), untuk tahu penilaiannya benar atau salah

@@ -228,7 +228,7 @@ export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY
         verdict = prev.verdict;
       }
       store.record({
-        again, fundersKnown: m.holders?.fundersKnown,
+        again, fundersKnown: m.holders?.fundersKnown, input: payload,
         mint: m.mint, symbol: m.symbol, name: m.name, imageUrl: m.imageUrl, pairUrl: m.pairUrl,
         verdict, setup: j.setup, reason, redFlags: Array.isArray(j.tanda_bahaya) ? j.tanda_bahaya : [],
         invalidation: j.salah_kalau, detectorTier: m.detectorTier || m.tier, mcap: m.marketCapUsd, lessonIds: lessons.map((l) => l.id),
