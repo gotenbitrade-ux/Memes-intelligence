@@ -562,6 +562,10 @@ async function loadPaper() {
   const s = d.summary;
   const imgs = Object.fromEntries(coins.map((c) => [c.mint, c.image_url]));
   $('rules').textContent = `Paper trade manual · modal awal ${money(s.startBalanceUsd)} · biaya + slippage ${s.costPct}% tiap beli dan jual · beli dari kartu koin di tab lain.`;
+  const open = d.positions.filter((p) => p.status === 'open');
+  const closed = d.positions.filter((p) => p.status !== 'open').sort((a, b) => (b.closed_at || 0) - (a.closed_at || 0));
+  // Panel dan tab harus digambar dalam satu kali isi: innerHTML dilewati kalau isinya sama,
+  // jadi tab yang ditempel terpisah akan menumpuk.
   $('port').innerHTML = `<div class="port">
     <div><span>Total aset</span><div class="big">${money(s.equityUsd)}</div></div>
     <div><span>Untung/rugi</span><b class="${cls(s.totalPnlUsd)}" style="font-size:20px">${money(s.totalPnlUsd)}</b></div>
@@ -569,11 +573,9 @@ async function loadPaper() {
     <div><span>Posisi terbuka</span><b style="font-size:20px">${s.open}</b></div>
     <div><span>Win rate</span><b style="font-size:20px">${s.winRate == null ? '-' : Math.round(s.winRate * 100) + '%'}</b><span>${s.wins}/${s.closed} ditutup untung</span></div>
     <button class="btn ghost reset" id="reset">Reset saldo</button>
-  </div>`;
+  </div>
+  <div class="subtabs"><button data-pt="open" class="${paperTab === 'open' ? 'on' : ''}">Terbuka <small>${open.length}</small></button><button data-pt="closed" class="${paperTab === 'closed' ? 'on' : ''}">Ditutup <small>${closed.length}</small></button></div>`;
   $('reset').onclick = (e) => { if (confirm(`Reset saldo ke $${d.resetUsd || d.summary.startBalanceUsd}? Posisi terbuka diarsipkan, riwayat tetap disimpan untuk evaluasi.`)) act(e.target, () => post('/api/paper/reset', {})); };
-  const open = d.positions.filter((p) => p.status === 'open');
-  const closed = d.positions.filter((p) => p.status !== 'open').sort((a, b) => (b.closed_at || 0) - (a.closed_at || 0));
-  $('port').insertAdjacentHTML('beforeend', `<div class="subtabs"><button data-pt="open" class="${paperTab === 'open' ? 'on' : ''}">Terbuka <small>${open.length}</small></button><button data-pt="closed" class="${paperTab === 'closed' ? 'on' : ''}">Ditutup <small>${closed.length}</small></button></div>`);
   $('port').querySelectorAll('[data-pt]').forEach((b) => (b.onclick = () => { paperTab = b.dataset.pt; load(); }));
   if (paperTab === 'closed') {
     $('grid').classList.add('list');
