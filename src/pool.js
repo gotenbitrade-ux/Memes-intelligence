@@ -138,3 +138,12 @@ export function judgePool(mint, account) {
   if (pool.creator !== poolAuthority(mint)) return { ok: false, why: 'pool dibuat wallet pribadi, likuiditas bisa dicabut', pool };
   return { ok: true, why: '', pool };
 }
+
+// virtual_quote_reserves (i128 bertanda, offset 245 di akun Pool). Harga PumpSwap dihitung dari
+// isi vault quote + angka ini. Akun pool lama yang belum punya kolom ini = 0.
+export function virtualQuoteReserves(base64) {
+  const buf = Buffer.from(base64 || '', 'base64');
+  if (buf.length < 243) return null;
+  if (buf.length < 261) return 0n;
+  return (buf.readBigInt64LE(253) << 64n) + buf.readBigUInt64LE(245);
+}

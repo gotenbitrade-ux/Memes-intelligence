@@ -1,13 +1,15 @@
 // HARGA LANGSUNG dari pool PumpSwap di blockchain, untuk panel koin yang terbuka dan tombol Beli/Jual.
 // Alasannya: DexScreener baru mengganti angkanya sekitar tiap 30 detik.
 //
-// Harga = isi vault SOL / isi vault token. DexScreener tetap dipakai untuk yang bergerak lambat:
+// Harga = (isi vault SOL + virtual_quote_reserves) / isi vault token. virtual_quote_reserves (i128, bisa negatif)
+// wajib ikut dihitung: tanpa itu harga 13-24% terlalu rendah di koin nyata (22 Des 2026).
+// Lihat pump-public-docs, docs/NEGATIVE_VIRTUAL_QUOTE_RESERVES.md. DexScreener tetap dipakai untuk yang bergerak lambat:
 // alamat pool, harga SOL dalam dolar, dan suplai (dari MC). Kalau blockchain gagal terbaca,
 // hasilnya otomatis harga DexScreener (src: 'dex').
 // Tidak menyentuh detektor, sinyal, atau hitungan ATH.
 import { fetchSnapshots, RUG_LIQUIDITY_USD } from './dexscreener.js';
 import { makeRpc } from './holders.js';
-import { parsePool, PUMPSWAP_PROGRAM } from './pool.js';
+import { parsePool, PUMPSWAP_PROGRAM, virtualQuoteReserves } from './pool.js';
 
 const timedFetch = (url, opt) => fetch(url, { ...opt, signal: AbortSignal.timeout(2500) });
 
@@ -46,10 +48,14 @@ export function createLivePrice({ fetchSnaps = fetchSnapshots, rpc = makeRpc(und
 
   async function chainPrice(mint, s) {
     const pool = await vaults(mint, s.pairAddress);
-    const accs = (await rpc('getMultipleAccounts', [[pool.poolBaseTokenAccount, pool.poolQuoteTokenAccount], { encoding: 'jsonParsed', commitment: 'confirmed' }]))?.value || [];
-    const [base, quote] = accs.map((a) => Number(a?.data?.parsed?.info?.tokenAmount?.uiAmountString));
-    if (!(base > 0) || !(quote > 0)) throw new Error('isi vault tidak terbaca');
-    return { priceUsd: (quote / base) * s.quoteUsd, liquidityUsd: 2 * quote * s.quoteUsd };
+    const accs = (await rpc('getMultipleAccounts', [[pool.poolBaseTokenAccount, pool.poolQuoteTokenAccount, s.pairAddress], { encoding: 'jsonParsed', commitment: 'confirmed' }]))?.value || [];
+    const [base, quote] = accs.slice(0, 2).map((a) => Number(a?.data?.parsed?.info?.tokenAmount?.uiAmountString));
+    const decimals = accs[1]?.data?.parsed?.info?.tokenAmount?.decimals;
+    const virtualRaw = Array.isArray(accs[2]?.data) ? virtualQuoteReserves(accs[2].data[0]) : null;
+    if (!(base > 0) || !(quote > 0) || decimals == null || virtualRaw == null) throw new Error('isi pool tidak terbaca');
+    const effective = quote + Number(virtualRaw) / 10 ** decimals;
+    if (!(effective > 0)) throw new Error('cadangan pool tidak wajar');
+    return { priceUsd: (effective / base) * s.quoteUsd, liquidityUsd: 2 * quote * s.quoteUsd };
   }
 
   async function read(mint, dexTtl) {
