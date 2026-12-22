@@ -1,5 +1,5 @@
 // PEMBAKARAN KOIN: berapa % suplai yang sudah hilang selamanya, dan apakah dev yang membakarnya.
-// Hanya tanda di web dan catatan sinyal. TIDAK mempengaruhi skor, label, saringan, atau penilaian Haiku.
+// Tanda di web, catatan sinyal, dan bahan penilaian Haiku. TIDAK mempengaruhi skor, label, atau saringan detektor.
 //
 // - Total dibakar: koin pump.fun lahir dengan suplai 1 miliar, jadi suplai < 1 miliar = ada yang dibakar.
 //   Ditambah koin yang dikirim ke alamat pembakaran (incinerator).

@@ -11,6 +11,7 @@
 //   dan tidak pernah membuka posisi paper trade (bedah MIRIN & Cheesemas 21-22 Des: dua kali naik label = beli di puncak).
 import { wibDay } from './haiku-store.js';
 import { youngHolderWarnings } from './score.js';
+import { MIN_BURN_PCT } from './burns.js';
 
 const API = 'https://api.anthropic.com/v1/messages';
 
@@ -19,7 +20,7 @@ const JUDGE_SYSTEM = `Kamu adalah juri meme coin di web MEME INTELLIGENCE. Tugas
 Gaya pemilik: paper trade manual, hanya ambil ±2 sinyal per hari, keluar setelah untung ±50%. Sinyal bagus = koin yang sempat naik 5–10x setelah dinilai, bukan langsung anjlok. Lebih baik menolak koin meragukan daripada meloloskan rug.
 
 Keputusanmu menentukan label akhir: KUAT hanya dikirim ke pemilik kalau kamu juga menilai "kuat", dan label yang lebih rendah darimu menurunkan label detektor.
-Data holder yang null atau "tidak terbaca" berarti BELUM DIKETAHUI, bukan bersih. Di koin yang lulus kurang dari 1 jam, holder yang terlalu rata (top 10 di bawah 10% dan holder terbesar di bawah 1,5%) dan dev 0% adalah TANDA WASPADA, bukan tanda aman: suplai bisa dipecah ke banyak wallet, dan dev 0% berarti pembuat sudah menjual semua. Lihat field "peringatan_holder". Field "likuiditas_lp" menyatakan apakah token LP pool sudah dibakar atau dipegang program ("aman"), dipegang wallet ("bahaya", likuiditas bisa ditarik), atau belum terbaca; likuiditas aman TIDAK berarti harga aman, karena holder masih bisa menjual besar-besaran. Volume, jumlah transaksi, dan sebaran holder bisa dipalsukan dengan banyak wallet bot. Holder "komplotan" = wallet yang pernah muncul di koin rug.
+Data holder yang null atau "tidak terbaca" berarti BELUM DIKETAHUI, bukan bersih. Di koin yang lulus kurang dari 1 jam, holder yang terlalu rata (top 10 di bawah 10% dan holder terbesar di bawah 1,5%) dan dev 0% adalah TANDA WASPADA, bukan tanda aman: suplai bisa dipecah ke banyak wallet, dan dev 0% berarti pembuat sudah menjual semua. Lihat field "peringatan_holder". PENGECUALIAN dev 0%: kalau "dev_membakar_pct" lebih dari 0, wallet dev terbukti membeli lalu MEMBAKAR koinnya (hilang selamanya), jadi dev 0% di koin itu BUKAN bukti dev menjual semua. "suplai_dibakar_pct" adalah total yang dibakar siapa pun; kalau dev_membakar_pct 0 atau null, belum terbukti dev yang membakar. Pembakaran adalah tanda positif kecil, bukan jaminan aman: bisa dipakai untuk memancing pembeli, dev bisa punya wallet lain, dan harga tetap bisa anjlok. Jangan menaikkan label hanya karena ada pembakaran. Field "likuiditas_lp" menyatakan apakah token LP pool sudah dibakar atau dipegang program ("aman"), dipegang wallet ("bahaya", likuiditas bisa ditarik), atau belum terbaca; likuiditas aman TIDAK berarti harga aman, karena holder masih bisa menjual besar-besaran. Volume, jumlah transaksi, dan sebaran holder bisa dipalsukan dengan banyak wallet bot. Holder "komplotan" = wallet yang pernah muncul di koin rug.
 
 Label:
 - "kuat": sangat layak dipantau untuk beli, hampir tidak ada tanda bahaya.
@@ -61,6 +62,9 @@ const r1 = (x) => (x == null || Number.isNaN(Number(x)) ? null : Math.round(Numb
 // Ringkas data koin untuk Haiku (hemat token, hanya angka penting)
 export function coinPayload(m, smartList = []) {
   const h = m.holders || {};
+  // Dev terbukti membakar: tuduhan "sudah menjual semua" tidak boleh ikut terkirim. Hanya untuk Haiku, skor detektor tidak berubah.
+  const devBurned = h.devBurnedPct >= MIN_BURN_PCT;
+  const fixDev = (t) => (devBurned && /^(0 )?dev 0%/.test(t) ? `dev 0%, tetapi terbukti membakar ${h.devBurnedPct}% suplai (bukan bukti menjual semua)` : t);
   return {
     simbol: String(m.symbol || '').slice(0, 20),
     nama: String(m.name || '').slice(0, 40),
@@ -76,6 +80,7 @@ export function coinPayload(m, smartList = []) {
     mc_tertinggi_sejak_lulus_usd: r0(m.peakMarketCapUsd),
     holder: h.unchecked ? 'belum bisa dicek' : {
       top10_pct: r1(h.top10Pct), holder_terbesar_pct: r1(h.maxHolderPct), dev_pct: r1(h.devPct),
+      suplai_dibakar_pct: h.burnedPct ?? null, dev_membakar_pct: h.devBurnedPct ?? null, dev_kali_membakar: h.devBurns ?? null,
       bundle_wallet: h.bundleSize ?? null, sumber_sol_sama: h.clusterSize ?? null,
       wallet_baru: h.freshWallets ?? null, dari_dicek: h.holdersChecked ?? null,
       pool_resmi_pumpfun: h.poolOk ?? null, sumber_dana_terbaca: h.fundersKnown ?? null, wallet_komplotan: h.suspects ?? null,
@@ -83,12 +88,12 @@ export function coinPayload(m, smartList = []) {
       likuiditas_lp: h.lpStatus || 'tidak terbaca', lp_dipegang_wallet_pct: h.lpWalletPct ?? null, lp_dibakar_pct: h.lpBurnedPct ?? null,
     },
     holder_bermasalah: m.holderBad || [],
-    peringatan_holder: youngHolderWarnings(h, m.graduatedAt ? (Date.now() - m.graduatedAt) / 60000 : null),
+    peringatan_holder: youngHolderWarnings(h, m.graduatedAt ? (Date.now() - m.graduatedAt) / 60000 : null).map(fixDev),
     smart_money_masuk: smartList.filter((s) => s.holding).length,
     sosial: { twitter: !!m.twitter, telegram: !!m.telegram, website: !!m.website },
     tanda_detektor: m.flags || [],
     label_detektor: m.detectorTier || m.tier || null,
-    alasan_skor_detektor: m.scoreWhy || [],
+    alasan_skor_detektor: (m.scoreWhy || []).map(fixDev),
   };
 }
 

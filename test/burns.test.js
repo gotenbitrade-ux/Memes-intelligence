@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { burnedPct, createBurns, devBurnInTx, INCINERATOR } from '../src/burns.js';
 import { judgeHolders } from '../src/holders.js';
 import { coinPayload } from '../src/haiku.js';
+import { scoreCoin } from '../src/score.js';
 import { config } from '../src/config.js';
 
 const burnTx = (sig, amount, { authority = 'DEV', mint = 'M', err = null, inner = false } = {}) => {
@@ -41,9 +42,24 @@ test('dibaca ulang tidak dihitung dobel, bakaran baru ditambahkan', async () => 
   assert.equal((await b.read(rpc, 'M', 'DEV')).devBurnedPct, 1.5);
 });
 
-test('pembakaran tidak mengubah saringan maupun data untuk Haiku', () => {
-  const h = { poolOk: true, holdersChecked: 10, top10Pct: 20, maxHolderPct: 3, devPct: 0, bundleSize: 1, clusterSize: 1, devFunded: 0, freshWallets: 0 };
-  const b = { ...h, burnedPct: 50, devBurnedPct: 50 };
+test('pembakaran tidak mengubah saringan dan skor detektor', () => {
+  const h = { poolOk: true, holdersChecked: 10, fundersKnown: 10, slotsKnown: 10, agesKnown: 10, top10Pct: 20, maxHolderPct: 3, devPct: 0, bundleSize: 1, clusterSize: 1, devFunded: 0, freshWallets: 0, lpStatus: 'aman' };
+  const b = { ...h, burnedPct: 5, devBurnedPct: 3, devBurns: 18 };
   assert.deepEqual(judgeHolders(h, config.holders), judgeHolders(b, config.holders));
-  assert.deepEqual(coinPayload({ mint: 'M', holders: h }), coinPayload({ mint: 'M', holders: b }));
+  const s = { buys5m: 100, sells5m: 50, volume5mUsd: 9000, volume1hUsd: 50000, liquidityUsd: 30000, priceChange5m: 8 };
+  assert.deepEqual(scoreCoin(s, { level: 'strong', holders: h, ageMin: 20 }), scoreCoin(s, { level: 'strong', holders: b, ageMin: 20 }));
+});
+
+test('Haiku menerima fakta pembakaran, dan tuduhan "dev jual semua" hanya hilang kalau dev terbukti membakar', () => {
+  const base = { mint: 'M', graduatedAt: Date.now() - 20 * 60000, scoreWhy: ['+5 likuiditas', '0 dev 0% di koin < 1 jam (pembuat sudah jual semua)'] };
+  const h = { devPct: 0, top10Pct: 20, maxHolderPct: 3, burnedPct: 5.57 };
+  const yes = coinPayload({ ...base, holders: { ...h, devBurnedPct: 3.07, devBurns: 18 } });
+  assert.equal(yes.holder.suplai_dibakar_pct, 5.57);
+  assert.equal(yes.holder.dev_membakar_pct, 3.07);
+  assert.equal(yes.holder.dev_kali_membakar, 18);
+  assert.ok(!/sudah (menjual|jual) semua/.test(JSON.stringify(yes)));
+  assert.ok(yes.peringatan_holder[0].includes('membakar 3.07%'));
+  assert.equal(yes.alasan_skor_detektor[0], '+5 likuiditas');
+  const no = JSON.stringify(coinPayload({ ...base, holders: { ...h, devBurnedPct: 0, devBurns: 0 } }));
+  assert.ok(/sudah menjual semua/.test(no) && /sudah jual semua/.test(no));
 });
