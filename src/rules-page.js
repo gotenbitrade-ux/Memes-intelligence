@@ -5,6 +5,7 @@ import { config as c } from './config.js';
 import { LP_WALLET_LIMIT } from './holders.js';
 
 export const CHANGELOG = [
+  ['2026-12-22', 'Harga di panel koin dan harga tombol Beli/Jual paper trade kini dibaca langsung dari pool PumpSwap di blockchain (tanda ⛓️), karena DexScreener baru berganti sekitar tiap 30 detik. Kalau blockchain tidak terbaca, kembali ke DexScreener. Paper trade Haiku, sinyal, skor, dan label tidak berubah.'],
   ['2026-12-22', 'Tanda 🔁 di tab ⚡ Sedang bersinyal: berapa kali koin masuk ke kolom itu (permintaan pemilik). Masuk pertama tanpa tanda, kedua kali 🔁 2, dan seterusnya. Hanya penanda: label, skor, dan syarat sinyal tidak berubah.'],
   ['2026-12-22', 'Holder terlalu rata sekarang DITOLAK, bukan hanya diturunkan skornya: 10 holder teratas pegang < 10% supply = tidak ada sinyal, dan koin tidak dikirim ke Haiku (dulu batasnya 3%). Alasan (43 sinyal 20–22 Des yang data holdernya terbaca): 9 dari 10 koin di bawah 10% jatuh ≥ 95% (brrrrrr, PUMPC 2x, GOOSE, CTOLY, SCLAUDE, Patience, DEDZO, Nietzsche), sedangkan di atas 10% hanya 5 dari 33. Biayanya: GOOSE, SCLAUDE, CTOLY, dan MYSANTA sempat naik 1,4–2,3x sebelum jatuh dan akan ikut tersaring. Batas 10% dipilih setelah melihat data yang sama, jadi harus dibuktikan di koin baru: koin yang ditolak karena aturan ini tetap diikuti harganya dan ada di file unduhan data belajar (koin_ditolak_holder_rata).'],
   ['2026-12-22', 'Telegram tidak lagi hanya untuk KUAT: tiap koin yang diberi SEDANG atau KUAT oleh detektor atau Haiku dikirim sekali, dengan label dari keduanya, MC saat sinyal, alamat mint, dan tautan langsung ke panel beli di web (permintaan pemilik, supaya bisa langsung beli di paper trade). Pesan baru hanya kalau naik ke KUAT; pesan susulan kalau Haiku menurunkan penilaian. Label dan syarat sinyal tidak berubah.'],
@@ -120,7 +121,7 @@ export function rulesHtml() {
       'Evaluasi harian otomatis tiap 08.47 WIB mengirim laporan + usulan angka patokan. Perubahan aturan tetap diputuskan pemilik.',
     ]],
     ['7. Paper trade', [
-      `Modal virtual awal $${c.paper.startBalanceUsd.toLocaleString('id-ID')}. Biaya + slippage ${c.paper.costPct}% tiap beli dan tiap jual. Harga diambil dari DexScreener saat tombol ditekan.`,
+      `Modal virtual awal $${c.paper.startBalanceUsd.toLocaleString('id-ID')}. Biaya + slippage ${c.paper.costPct}% tiap beli dan tiap jual. Harga dibaca langsung dari pool PumpSwap saat tombol ditekan (cadangan: DexScreener).`,
       'Beli koin yang sama berkali-kali digabung jadi satu posisi dengan harga rata-rata.',
       'Reset saldo tidak menghapus riwayat: posisi terbuka diarsipkan.',
     ]],

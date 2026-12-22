@@ -30,6 +30,7 @@ export function toSnapshot(pair) {
     priceChange1h: pair.priceChange?.h1 ?? null,
     marketCapUsd: mcap * worth,
     priceUsd: n(pair.priceUsd) * worth,
+    quoteUsd: n(pair.priceNative) > 0 ? n(pair.priceUsd) / n(pair.priceNative) : 0, // harga SOL dalam dolar
     imageUrl: pair.info?.imageUrl || '',
     liquidityUsd: n(pair.liquidity?.usd),
     volume24hUsd: n(pair.volume?.h24),

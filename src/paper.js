@@ -1,7 +1,7 @@
 // PAPER TRADE MANUAL: kamu sendiri yang klik Beli dan Jual, pakai saldo virtual.
 // Tidak ada bot. Web cuma mencatat dan menghitung hasil.
 //
-// - Harga diambil dari cek DexScreener terakhir (diperbarui tiap menit oleh mesin).
+// - Harga: dibaca dari pool saat tombol ditekan (web.js); di antaranya cek DexScreener tiap menit oleh mesin.
 // - Beli: harga terakhir + biaya/slippage. Jual 25% / 50% / semua: harga terakhir - biaya/slippage.
 // - Koin yang masih dipegang tetap dicek harganya walau masa pantau 24 jam sudah lewat.
 // Semua tersimpan di database, jadi mesin dan web melihat data yang sama dan tahan restart.

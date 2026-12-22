@@ -474,7 +474,7 @@ function sheetHtml(c) {
       <h4>Beli virtual (paper trade)</h4>
       <div class="quick">${[25, 50, 100, 250].map((v) => `<button data-q="${v}">$${v}</button>`).join('')}</div>
       <div class="amt"><input id="amt" type="number" inputmode="decimal" min="1" step="1" value="${lastAmount}"><button class="btn buy" id="buyBtn">Beli</button></div>
-      <div class="note">Harga diambil langsung dari DexScreener saat tombol ditekan · biaya + slippage 1,5% · uang virtual, bukan uang asli.</div>
+      <div class="note">Harga diambil langsung dari pool di blockchain saat tombol ditekan (cadangan: DexScreener) · biaya + slippage 1,5% · uang virtual, bukan uang asli.</div>
     </div>
     <button class="btn" id="blockBtn" style="width:100%;margin-top:12px;background:transparent;border:1px solid var(--line);color:var(--dim2)">🚫 Ini bot, keluarkan dari web</button>
     <div class="note">ATH dihitung dari cek tiap menit sejak koin lulus, jadi puncak sesaat di antara cek bisa terlewat.<br>Mint: ${esc(c.mint)}</div>`;
@@ -526,7 +526,8 @@ async function liveTick() {
     const peak = Math.max(c.peak_market_cap_usd || 0, p.mcap);
     set('lvPeak', peak ? (p.mcap / peak - 1) * 100 : null);
     if (c.signal_market_cap_usd) set('lvSig', (p.mcap / c.signal_market_cap_usd - 1) * 100);
-    $('lvAt').textContent = '· ' + new Date(p.at).toLocaleTimeString('id-ID');
+    $('lvAt').textContent = '· ' + new Date(p.at).toLocaleTimeString('id-ID') + (p.src === 'chain' ? ' ⛓️' : ' DexScreener, bisa telat ±30 dtk');
+    $('lvAt').title = p.src === 'chain' ? 'dibaca langsung dari pool di blockchain' : 'blockchain tidak terbaca, memakai DexScreener';
   } catch { if ($('lvAt')) $('lvAt').textContent = '· harga tertunda'; }
   finally { liveBusy = false; }
 }

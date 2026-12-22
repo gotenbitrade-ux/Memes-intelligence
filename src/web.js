@@ -5,7 +5,6 @@ import { readFileSync } from 'node:fs';
 import { config } from './config.js';
 import { openDb } from './db.js';
 import { createPaper } from './paper.js';
-import { fetchSnapshots } from './dexscreener.js';
 import { createSmart, resolveWallet } from './smart.js';
 import { outcome, summarize, maxMult } from './evaluate.js';
 import { rulesHtml, CHANGELOG } from './rules-page.js';
@@ -28,12 +27,11 @@ const VERSION = String(process.env.RAILWAY_DEPLOYMENT_ID || Date.now());
 // Opsional: kalau PAPER_PIN diisi, beli/jual/reset wajib pakai PIN ini
 const PIN = process.env.PAPER_PIN || '';
 
-// Ambil harga terbaru langsung saat tombol diklik, supaya tidak pakai harga 1 menit lalu
+// Ambil harga terbaru dari pool saat tombol diklik (cadangan: DexScreener), supaya tidak pakai harga 1 menit lalu
 async function refreshPrice(mint) {
   try {
-    const { snapshots } = await fetchSnapshots([mint], { gapMs: 0 });
-    const s = snapshots.get(mint);
-    if (s) paper.setPrice(mint, s.priceUsd, s.marketCapUsd);
+    const p = await livePrice(mint, { fresh: true });
+    if (p) paper.setPrice(mint, p.price, p.mcap);
   } catch {}
 }
 
