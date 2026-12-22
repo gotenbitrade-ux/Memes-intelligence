@@ -484,7 +484,7 @@ function sheetHtml(c) {
       <h4>Beli virtual (paper trade)</h4>
       <div class="quick">${[25, 50, 100, 250].map((v) => `<button data-q="${v}">$${v}</button>`).join('')}</div>
       <div class="amt"><input id="amt" type="number" inputmode="decimal" min="1" step="1" value="${lastAmount}"><button class="btn buy" id="buyBtn">Beli</button></div>
-      <div class="note">Harga diambil langsung dari pool di blockchain saat tombol ditekan (cadangan: DexScreener) · biaya + slippage 1,5% · uang virtual, bukan uang asli.</div>
+      <div class="note">🎯 Otomatis jual semua di <b>+50%</b> · 🛑 <b>-30%</b> dari modal.<br>Harga diambil langsung dari pool di blockchain saat tombol ditekan (cadangan: DexScreener) · biaya + slippage 1,5% · uang virtual, bukan uang asli.</div>
     </div>
     <button class="btn" id="blockBtn" style="width:100%;margin-top:12px;background:transparent;border:1px solid var(--line);color:var(--dim2)">🚫 Ini bot, keluarkan dari web</button>
     <div class="note">ATH dihitung dari cek tiap menit sejak koin lulus, jadi puncak sesaat di antara cek bisa terlewat.<br>Mint: ${esc(c.mint)}</div>`;
@@ -513,7 +513,7 @@ function openSheet(mint) {
     const amount = Number($('amt').value || 0);
     act(e.target, async () => {
       const p = await post('/api/paper/buy', { mint, usd: amount });
-      toast(`✅ Beli ${p.symbol} $${amount} di ${tinyPrice(p.entry_price)} (MC $${usd(p.entry_mcap)})`);
+      toast(`✅ Beli ${p.symbol} $${amount} di ${tinyPrice(p.entry_price)} (MC $${usd(p.entry_mcap)}) · TP +${p.tp_pct}% · SL ${p.sl_pct}%`);
       closeSheet();
     });
   };
@@ -610,6 +610,7 @@ function posCard(p) {
       <div><span>Sinyal</span><b>${label[p.signal_level] || '-'}</b></div>
       <div><span>Token dipegang</span><b>${tokAmt(p.tokens_left)}</b></div>
       <div><span>Sudah dijual</span><b>${money(p.realized_usd)}</b></div>
+      ${p.tp_pct != null ? `<div><span>🎯 TP otomatis</span><b class="up">+${p.tp_pct}%</b></div><div><span>🛑 SL otomatis</span><b class="down">${p.sl_pct}%</b></div>` : ''}
     </div>
     ${sells}
     <div class="foot"><span>${(p.buy_count || 1) > 1 ? p.buy_count + '× beli · terakhir ' + age(p.last_buy_at || p.opened_at) + ' lalu' : 'dibeli ' + age(p.opened_at) + ' lalu'}${p.status === 'closed' ? ' · ditutup ' + hhmm(p.closed_at) : ''}</span><a href="${esc(p.pair_url || 'https://dexscreener.com/solana/' + p.mint)}" target="_blank" rel="noopener">📊 chart</a></div>
@@ -660,7 +661,7 @@ function closedRow(p) {
     <div class="av">${avatar({ symbol:p.symbol, mint:p.mint, image_url:p.image_url })}</div>
     <div class="rmid">
       <div class="rl1"><span class="n">${esc(p.name || p.symbol) || '?'}</span>${lvl}</div>
-      <div class="rl2"><span>${esc(p.symbol)} · ${p.status === 'archived' ? 'Diarsipkan' : 'Ditutup'} ${agoLong(p.closed_at)}${(p.buy_count || 1) > 1 ? ' · ' + p.buy_count + '× beli' : ''}</span></div>
+      <div class="rl2"><span>${esc(p.symbol)} · ${p.status === 'archived' ? 'Diarsipkan' : p.exit_reason === 'tp' ? '🎯 TP' : p.exit_reason === 'sl' ? '🛑 SL' : p.exit_reason === 'manual' ? '✋ Jual manual' : 'Ditutup'} ${agoLong(p.closed_at)}${(p.buy_count || 1) > 1 ? ' · ' + p.buy_count + '× beli' : ''}</span></div>
     </div>
     <div class="rr"><div class="pnl ${up ? 'up' : 'down'}">${up ? '+' : '-'}$${Math.abs(p.pnl_usd || 0).toFixed(2)}</div><div class="pp ${up ? 'up' : 'down'}">${up ? '↑' : '↓'} ${Math.abs(p.pnl_pct || 0).toFixed(1)}%</div></div>
   </a>`;

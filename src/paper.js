@@ -1,5 +1,5 @@
 // PAPER TRADE MANUAL: kamu sendiri yang klik Beli dan Jual, pakai saldo virtual.
-// Tidak ada bot. Web cuma mencatat dan menghitung hasil.
+// Beli selalu manual. Jual: manual kapan saja, atau otomatis semua saat untung/rugi bersih kena TP/SL (config.paper).
 //
 // - Harga: dibaca dari pool saat tombol ditekan (web.js); di antaranya cek DexScreener tiap menit oleh mesin.
 // - Beli: harga terakhir + biaya/slippage. Jual 25% / 50% / semua: harga terakhir - biaya/slippage.
@@ -9,7 +9,7 @@ import { tx as runTx } from './tx.js';
 
 const MAX_PRICE_AGE_MS = 5 * 60 * 1000;
 
-export function createPaper(db, { startBalanceUsd, resetBalanceUsd, costPct }) {
+export function createPaper(db, { startBalanceUsd, resetBalanceUsd, costPct, takeProfitPct = null, stopLossPct = null }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS prices (
       mint TEXT PRIMARY KEY, price REAL, mcap REAL, at INTEGER
@@ -30,6 +30,10 @@ export function createPaper(db, { startBalanceUsd, resetBalanceUsd, costPct }) {
   const cols = new Set(db.prepare("SELECT name FROM pragma_table_info('paper_positions')").all().map((r) => r.name));
   if (!cols.has('buy_count')) db.exec('ALTER TABLE paper_positions ADD COLUMN buy_count INTEGER DEFAULT 1');
   if (!cols.has('last_buy_at')) db.exec('ALTER TABLE paper_positions ADD COLUMN last_buy_at INTEGER');
+  // TP/SL disimpan per posisi: posisi lama tanpa TP/SL tidak pernah dijual otomatis
+  if (!cols.has('tp_pct')) db.exec('ALTER TABLE paper_positions ADD COLUMN tp_pct REAL');
+  if (!cols.has('sl_pct')) db.exec('ALTER TABLE paper_positions ADD COLUMN sl_pct REAL');
+  if (!cols.has('exit_reason')) db.exec('ALTER TABLE paper_positions ADD COLUMN exit_reason TEXT'); // tp | sl | manual
   db.prepare('INSERT OR IGNORE INTO paper_account (id, cash, start) VALUES (1, ?, ?)').run(startBalanceUsd, startBalanceUsd);
 
   const q = {
@@ -43,6 +47,9 @@ export function createPaper(db, { startBalanceUsd, resetBalanceUsd, costPct }) {
     insert: db.prepare(`INSERT INTO paper_positions (mint, symbol, name, signal_level, pair_url, opened_at,
       entry_price, entry_mcap, size_usd, tokens, tokens_left, realized_usd, peak_price, status)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'open')`),
+    setExits: db.prepare('UPDATE paper_positions SET tp_pct = ?, sl_pct = ? WHERE id = ?'),
+    setReason: db.prepare('UPDATE paper_positions SET exit_reason = ? WHERE id = ?'),
+    guarded: db.prepare("SELECT * FROM paper_positions WHERE status = 'open' AND (tp_pct IS NOT NULL OR sl_pct IS NOT NULL)"),
     get: db.prepare('SELECT * FROM paper_positions WHERE id = ?'),
     openByMint: db.prepare("SELECT * FROM paper_positions WHERE mint = ? AND status = 'open' ORDER BY opened_at"),
     addTo: db.prepare(`UPDATE paper_positions SET size_usd = ?, tokens = ?, tokens_left = ?, realized_usd = ?,
@@ -112,16 +119,18 @@ export function createPaper(db, { startBalanceUsd, resetBalanceUsd, costPct }) {
           size_usd: usd, tokens, tokens_left: tokens, realized_usd: 0, entry_mcap: p.mcap,
           peak_price: p.price, buy_count: 1, opened_at: now, last_buy_at: now,
         });
-        return view(merged);
+        q.setExits.run(takeProfitPct, stopLossPct, merged.id);
+        return view(q.get.get(merged.id));
       }
       const r = q.insert.run(mint, symbol || '', name || '', signalLevel || null, pairUrl || '', now,
         entry, p.mcap, usd, tokens, tokens, p.price);
+      q.setExits.run(takeProfitPct, stopLossPct, Number(r.lastInsertRowid));
       return view(q.get.get(Number(r.lastInsertRowid)));
     });
   }
 
   // fraction: 0.25 / 0.5 / 1 dari sisa yang dipegang
-  function sell(id, fraction, now = Date.now()) {
+  function sell(id, fraction, now = Date.now(), reason = 'manual') {
     fraction = Math.min(1, Math.max(0, Number(fraction)));
     if (!(fraction > 0)) throw new Error('Porsi jual tidak valid.');
     return tx(() => {
@@ -139,9 +148,24 @@ export function createPaper(db, { startBalanceUsd, resetBalanceUsd, costPct }) {
         closedAt = now;
       }
       q.update.run(left, pos.realized_usd + proceeds, status, closedAt, pos.id);
+      if (status === 'closed') q.setReason.run(reason, pos.id);
       q.setCash.run(q.account.get().cash + proceeds);
       return view({ ...q.get.get(pos.id), last_price: p.price, last_mcap: p.mcap, price_at: p.at });
     });
+  }
+
+  // Jual semua posisi yang kena TP/SL. Dihitung dari harga beli rata-rata, sudah termasuk biaya beli dan jual.
+  // Dijual di harga saat dicek, jadi kalau harga melompat hasilnya bisa lewat dari batas (seperti pasar asli).
+  function autoExit(now = Date.now()) {
+    const done = [];
+    for (const pos of q.guarded.all()) {
+      const p = q.price.get(pos.mint);
+      if (!p || !(p.price > 0) || now - p.at > MAX_PRICE_AGE_MS) continue; // harga basi: tunggu harga baru
+      const pct = ((p.price * (1 - costPct / 100)) / pos.entry_price - 1) * 100;
+      const reason = pos.tp_pct != null && pct >= pos.tp_pct ? 'tp' : pos.sl_pct != null && pct <= pos.sl_pct ? 'sl' : null;
+      if (reason) done.push(sell(pos.id, 1, now, reason));
+    }
+    return done;
   }
 
   // Satukan posisi dobel yang sudah terlanjur ada (data lama)
@@ -216,5 +240,5 @@ export function createPaper(db, { startBalanceUsd, resetBalanceUsd, costPct }) {
     return q.openMints.all().map((r) => r.mint);
   }
 
-  return { setPrice, buy, sell, mergeDuplicates, reset, list, summary, openMints };
+  return { setPrice, buy, sell, autoExit, mergeDuplicates, reset, list, summary, openMints };
 }

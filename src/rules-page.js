@@ -5,6 +5,7 @@ import { config as c } from './config.js';
 import { LP_WALLET_LIMIT } from './holders.js';
 
 export const CHANGELOG = [
+  ['2026-12-22', 'Paper trade manual: tiap pembelian otomatis dijual semua saat untung bersih ≥ +50% atau rugi bersih ≤ −30% dari modal (permintaan pemilik, untuk menguji sinyal Haiku dengan aturan keluar yang sama). Harga dicek tiap 10 detik di server; jual manual tetap bisa. Trade sebelum ini tidak memakai TP/SL. Sinyal, skor, dan label tidak berubah.'],
   ['2026-12-22', 'Jurnal Haiku kini menyimpan data koin persis seperti yang dilihat Haiku saat menilai (permintaan pemilik), dan ikut di file unduhan data belajar. Gunanya: menguji model lain, misalnya Sonnet, dengan data yang sama. Penilaian lama tidak punya data ini. Syarat sinyal, skor, dan label tidak berubah.'],
   ['2026-12-22', 'Evaluasi harian Haiku pindah dari 09.00 ke 05.50 WIB dan laporannya langsung dikirim ke Telegram pemilik (permintaan pemilik). Berjalan sendiri di server dengan kredit API. Pelajaran baru tetap butuh minimal 20 koin dan persetujuan pemilik, sekarang bisa lewat tombol atau balasan Telegram. Kalau evaluasi gagal 3x, pemilik diberi tahu. Syarat sinyal, skor, dan label tidak berubah.'],
   ['2026-12-22', 'Harga di panel koin dan harga tombol Beli/Jual paper trade kini dibaca langsung dari pool PumpSwap di blockchain (tanda ⛓️), karena DexScreener baru berganti sekitar tiap 30 detik. Kalau blockchain tidak terbaca, kembali ke DexScreener. Paper trade Haiku, sinyal, skor, dan label tidak berubah.'],
@@ -125,6 +126,7 @@ export function rulesHtml() {
     ['7. Paper trade', [
       `Modal virtual awal $${c.paper.startBalanceUsd.toLocaleString('id-ID')}. Biaya + slippage ${c.paper.costPct}% tiap beli dan tiap jual. Harga dibaca langsung dari pool PumpSwap saat tombol ditekan (cadangan: DexScreener).`,
       'Beli koin yang sama berkali-kali digabung jadi satu posisi dengan harga rata-rata.',
+      `Tiap pembelian otomatis dijual semua di +${c.paper.takeProfitPct}% atau ${c.paper.stopLossPct}% dari modal (sudah termasuk biaya), dicek tiap ${c.paper.exitCheckMs / 1000} detik. Kalau harga melompat, hasilnya bisa lewat dari batas itu.`,
       'Reset saldo tidak menghapus riwayat: posisi terbuka diarsipkan.',
     ]],
   ];

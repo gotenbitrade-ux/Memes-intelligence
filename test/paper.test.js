@@ -105,3 +105,42 @@ test('reset: saldo jadi resetBalanceUsd, riwayat tetap', () => {
   assert.equal(s.totalPnlUsd, 0);
   assert.equal(p.list().length, 1);
 });
+
+const mkx = (db = new DatabaseSync(':memory:')) => createPaper(db, { startBalanceUsd: 1000, costPct: 1.5, takeProfitPct: 50, stopLossPct: -30 });
+
+test('TP/SL: jual semua otomatis di +50% / -30% bersih, tidak sebelum itu', () => {
+  for (const [price, reason] of [[1.5, null], [1.54, null], [1.55, 'tp'], [0.73, null], [0.72, 'sl'], [0.1, 'sl']]) {
+    const p = mkx();
+    p.setPrice('M', 1, 1, 0);
+    p.buy(coin, 100, 0);
+    p.setPrice('M', price, 1, 1000);
+    const out = p.autoExit(1000);
+    assert.equal(out[0]?.exit_reason ?? null, reason, String(price));
+    if (!reason) continue;
+    assert.ok(reason === 'tp' ? out[0].pnl_pct >= 50 : out[0].pnl_pct <= -30);
+    assert.ok(Math.abs(p.summary().cashUsd - (1000 + out[0].pnl_usd)) < 1e-9);
+    assert.equal(p.autoExit(1000).length, 0); // tidak dijual dua kali
+  }
+});
+
+test('TP/SL: harga basi ditunda, beli lagi memakai harga rata-rata, jual manual tercatat', () => {
+  const p = mkx();
+  p.setPrice('M', 1, 1, 0);
+  p.buy(coin, 100, 0);
+  p.setPrice('M', 0.8, 1, 0);
+  const pos = p.buy(coin, 100, 0);
+  p.setPrice('M', 0.7, 1, 0);
+  assert.equal(p.autoExit(0).length, 0); // -22% dari rata-rata, padahal -32% dari beli pertama
+  p.setPrice('M', 0.1, 1, 0);
+  assert.equal(p.autoExit(10 * 60000).length, 0);
+  assert.equal(p.sell(pos.id, 1, 0).exit_reason, 'manual');
+});
+
+test('TP/SL: posisi lama tanpa TP/SL tidak dijual otomatis', () => {
+  const db = new DatabaseSync(':memory:');
+  createPaper(db, { startBalanceUsd: 1000, costPct: 1.5 }).setPrice('M', 1, 1, 0);
+  createPaper(db, { startBalanceUsd: 1000, costPct: 1.5 }).buy(coin, 100, 0);
+  const p = mkx(db);
+  p.setPrice('M', 5, 1, 0);
+  assert.equal(p.autoExit(0).length, 0);
+});

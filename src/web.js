@@ -43,6 +43,22 @@ async function refreshOpenPositions() {
   } catch {}
 }
 
+// TP/SL otomatis paper trade manual: jalan di server, jadi tetap bekerja walau halaman ditutup
+let exiting = false;
+setInterval(async () => {
+  if (exiting) return;
+  exiting = true;
+  try {
+    if (!paper.openMints().length) return;
+    await refreshOpenPositions();
+    for (const p of paper.autoExit()) console.log(new Date().toISOString(), `[PAPER MANUAL] ${p.exit_reason === 'tp' ? 'TP' : 'SL'} ${p.symbol} ${p.pnl_pct.toFixed(1)}%`);
+  } catch (e) {
+    console.log(new Date().toISOString(), 'paper autoExit error', e?.message || e);
+  } finally {
+    exiting = false;
+  }
+}, config.paper.exitCheckMs);
+
 createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
@@ -77,7 +93,7 @@ createServer(async (req, res) => {
       if (url.pathname === '/api/summary') return json(res, { ...store.summary(), version: VERSION });
       if (url.pathname === '/api/smart') return json(res, smart.list());
       if (url.pathname === '/api/paper') await refreshOpenPositions();
-      if (url.pathname === '/api/paper') return json(res, { summary: paper.summary(), positions: paper.list(), pin: !!PIN, resetUsd: config.paper.resetBalanceUsd });
+      if (url.pathname === '/api/paper') return json(res, { summary: paper.summary(), positions: paper.list(), pin: !!PIN, resetUsd: config.paper.resetBalanceUsd, tpPct: config.paper.takeProfitPct, slPct: config.paper.stopLossPct });
       if (url.pathname === '/api/belajar/export') {
         // Unduh semua data belajar (tanpa API key) untuk cadangan atau untuk model AI berikutnya
         const day = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);

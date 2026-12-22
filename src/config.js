@@ -88,6 +88,10 @@ export const config = {
     startBalanceUsd: Number(process.env.PAPER_START_USD || 1000), // saldo virtual awal
     resetBalanceUsd: Number(process.env.PAPER_RESET_USD || 500), // saldo baru tiap kali tombol Reset saldo ditekan (evaluasi harian)
     costPct: 1.5, // biaya + slippage per beli dan per jual (%)
+    // Jual semua otomatis untuk tiap pembelian manual (sama dengan aturan keluar Haiku, supaya hasilnya sebanding)
+    takeProfitPct: 50,
+    stopLossPct: -30,
+    exitCheckMs: 10 * 1000, // cek harga posisi terbuka tiap sekian waktu
   },
 
   // Cek isi wallet smart money tiap sekian waktu (RPC publik Solana, gratis)
