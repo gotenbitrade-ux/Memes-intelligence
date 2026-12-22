@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { b58encode, parsePool, checkHolders, judgeHolders } from '../src/holders.js';
+import { b58encode, parsePool, checkHolders, judgeHolders, onlyFlat } from '../src/holders.js';
 import { createTracker } from '../src/tracker.js';
 import { config } from '../src/config.js';
 import { createOrigins, fromHistory } from '../src/origins.js';
 import { PUMPSWAP_PROGRAM, b58decode32, judgePool, officialPool, poolAuthority } from '../src/pool.js';
 import { scoreCoin } from '../src/score.js';
 import { toSnapshot } from '../src/dexscreener.js';
+import { openDb } from '../src/db.js';
 import { outcome } from '../src/evaluate.js';
 
 const READ = { poolOk: true, holdersChecked: 10, fundersKnown: 10, slotsKnown: 10, agesKnown: 10, lpStatus: 'aman' };
@@ -340,4 +341,30 @@ test('cek holder lengkap ikut membaca status token LP', async () => {
   const { rpc, MINT } = fakeRpc({ holders });
   const h = await checkHolders(MINT, 'POOL', { rpc, now: 1 });
   assert.ok(['aman', 'bahaya', 'tidak terbaca'].includes(h.lpStatus));
+});
+
+test('holder terlalu rata (top 10 < 10%) ditolak, batas 10% lolos', () => {
+  const h = (top10Pct) => ({ ...READ, top10Pct, maxHolderPct: 1, devPct: 0, bundleSize: 1, clusterSize: 1, devFunded: 0, freshWallets: 0 });
+  for (const t of [7.6, 9.9]) {
+    const bad = judgeHolders(h(t), config.holders);
+    assert.equal(bad.length, 1);
+    assert.ok(onlyFlat(bad));
+  }
+  assert.deepEqual(judgeHolders(h(10), config.holders), []);
+  assert.equal(onlyFlat(judgeHolders(h(0.5), config.holders)), false); // data tidak wajar, bukan "rata"
+  assert.equal(onlyFlat(judgeHolders({ ...h(7.6), bundleSize: 4 }, config.holders)), false);
+  assert.equal(onlyFlat(null), false);
+});
+
+test('koin yang ditolak karena holder rata tetap diikuti hasilnya', () => {
+  const s = openDb(':memory:');
+  s.logScreened({ mint: 'A', symbol: 'A', marketCapUsd: 100, graduatedAt: 1, holders: { top10Pct: 7 } }, 10);
+  s.logScreened({ mint: 'A', symbol: 'A', marketCapUsd: 999, holders: {} }, 11); // dicatat sekali saja
+  s.trackScreened('A', 160, false, 20);
+  s.trackScreened('A', 2, true, 30);
+  s.trackScreened('LAIN', 5, false, 30);
+  const [r, ...rest] = s.screenedLog();
+  assert.equal(rest.length, 0);
+  assert.deepEqual([r.signal_mcap, r.peak_mcap, r.low_mcap, r.rugged_at], [100, 160, 2, 30]);
+  assert.equal(outcome(r), 'loss');
 });

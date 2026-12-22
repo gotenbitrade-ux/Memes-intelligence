@@ -173,6 +173,10 @@ async function readHolders(mint, pairAddress, pool, { rpc, now, suspects, supply
   };
 }
 
+export const FLAT_REASON = 'holder terlalu rata, suplai kemungkinan dipecah ke banyak wallet';
+// Koin ditolak HANYA karena holder terlalu rata? Koin seperti ini dicatat hasilnya untuk menguji aturannya.
+export const onlyFlat = (bad) => bad?.length === 1 && bad[0].startsWith(FLAT_REASON);
+
 // Nilai hasil cek: daftar alasan gagal (kosong = lolos)
 export function judgeHolders(h, cfg) {
   const bad = [];
@@ -182,7 +186,10 @@ export function judgeHolders(h, cfg) {
   // Likuiditas bisa ditarik wallet = sama bahayanya dengan pool palsu
   if (h.lpStatus === 'bahaya') bad.push(`${h.lpWalletPct}% token LP dipegang wallet, likuiditas bisa ditarik`);
   if (h.top10Pct > cfg.maxTop10Pct) bad.push(`top 10 pegang ${h.top10Pct}%`);
-  if (cfg.minTop10Pct != null && h.holdersChecked >= 5 && h.top10Pct < cfg.minTop10Pct) bad.push(`sebaran holder tidak wajar (top 10 cuma ${h.top10Pct}%)`);
+  if (h.holdersChecked >= 5) {
+    if (cfg.fakeTop10Pct != null && h.top10Pct < cfg.fakeTop10Pct) bad.push(`sebaran holder tidak wajar (top 10 cuma ${h.top10Pct}%)`);
+    else if (cfg.minTop10Pct != null && h.top10Pct < cfg.minTop10Pct) bad.push(`${FLAT_REASON} (top 10 cuma ${h.top10Pct}%)`);
+  }
   if (h.maxHolderPct > cfg.maxSingleHolderPct) bad.push(`1 wallet pegang ${h.maxHolderPct}%`);
   if (h.devPct != null && h.devPct > cfg.maxDevPct) bad.push(`dev pegang ${h.devPct}%`);
   if (h.bundleSize >= cfg.maxBundle) bad.push(`${h.bundleSize} holder beli di blok yang sama (bundle)`);

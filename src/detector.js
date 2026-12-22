@@ -11,7 +11,7 @@ import { fetchSnapshots } from './dexscreener.js';
 import { createPaper } from './paper.js';
 import { createSmart } from './smart.js';
 import { discoverTrending } from './discover.js';
-import { checkHolders, makeRpc } from './holders.js';
+import { checkHolders, makeRpc, onlyFlat } from './holders.js';
 import { createOrigins } from './origins.js';
 import { createTelegram } from './telegram.js';
 import { createLabelNotifier } from './label-notify.js';
@@ -153,7 +153,9 @@ async function poll() {
         const known = tracker.coins.get(mint);
         if (known && !known.aiVerdict && known.signalAt) known.aiVerdict = haiku.verdictOf(mint);
         if (snap.rugged && store.markRug(mint)) log(`[RUG] ${snap.symbol} ${mint} likuiditas dicabut`);
+        store.trackScreened(mint, snap.marketCapUsd, snap.rugged);
         const c = tracker.onSnapshot(mint, snap);
+        if (c && !c.signalAt && onlyFlat(c.holderBad)) store.logScreened(tracker.metrics(c));
         if (c?.honeypot) {
           // Honeypot dikeluarkan permanen, sinyal lamanya tercatat sebagai tidak berlaku
           store.block(mint, c.symbol || snap.symbol || '', 'honeypot: banyak beli, hampir tidak ada yang bisa jual');

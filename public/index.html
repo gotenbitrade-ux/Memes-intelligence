@@ -429,11 +429,11 @@ function auditHtml(c) {
   try { h = c.holders_json ? JSON.parse(c.holders_json) : null; } catch {}
   if (!h) return '<div class="audit"><h4>Audit holder</h4><p class="note">Belum dicek. Holder dicek otomatis saat koin hampir bersinyal.</p></div>';
   if (h.unchecked) return '<div class="audit"><h4>Audit holder</h4><p class="note">⚠️ Gagal dicek: server RPC Solana gratis sedang menolak. Cek manual di pump.fun (Audit / Bubblemap) sebelum beli.</p></div>';
-  const lim = { top10: 30, max: 10, dev: 8 };
+  const lim = { min10: 10, top10: 30, max: 10, dev: 8 };
   const cell = (k, v, bad) => `<div class="${bad ? 'bad' : 'ok'}"><span>${k}</span><b>${v}</b></div>`;
   return `<div class="audit"><h4>Audit holder <small>dicek ${hhmm(h.at)}</small></h4>
     <div class="agrid">
-      ${cell('10 holder teratas', h.top10Pct + '%', h.top10Pct > lim.top10)}
+      ${cell('10 holder teratas', h.top10Pct + '%', h.top10Pct > lim.top10 || h.top10Pct < lim.min10)}
       ${cell('Holder terbesar', h.maxHolderPct + '%', h.maxHolderPct > lim.max)}
       ${cell('Dev holdings', h.devPct == null ? '-' : h.devPct + '%', h.devPct > lim.dev)}
       ${cell('Bundle (blok sama)', h.bundleSize + ' wallet', h.bundleSize >= 3)}

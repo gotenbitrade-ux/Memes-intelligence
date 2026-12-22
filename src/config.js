@@ -41,7 +41,10 @@ export const config = {
   // Koin yang belum dicek atau gagal cek tidak diberi sinyal. Matikan dengan HOLDER_CHECK=0.
   holders: {
     enabled: process.env.HOLDER_CHECK !== '0',
-    minTop10Pct: 3, // < 3% pada koin baru = supply/holder tidak wajar
+    fakeTop10Pct: 3, // < 3% = data supply/holder tidak wajar (mis. ABF)
+    // < 10% = holder terlalu rata, suplai kemungkinan dipecah ke banyak wallet satu pihak lalu dijual bersamaan.
+    // Data 20-22 Des (43 sinyal): 9 dari 10 koin di bawah 10% jatuh >= 95%, sedangkan di atasnya 5 dari 33.
+    minTop10Pct: 10,
     maxTop10Pct: 30, // 10 wallet terbesar (tanpa pool) pegang > 30% supply = bahaya
     maxSingleHolderPct: 10, // satu wallet pegang > 10%
     maxDevPct: 8, // dev masih pegang > 8% = bahaya (≤ 5% masih wajar untuk distribusi/airdrop, kata pemilik)

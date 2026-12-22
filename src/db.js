@@ -131,6 +131,20 @@ export function openDb(path) {
     pair_address = COALESCE(NULLIF(:pair_address, ''), pair_address)
     WHERE mint = :mint`);
 
+  // Koin yang ditolak hanya karena holder terlalu rata: hasilnya diikuti untuk menguji aturan itu
+  db.exec(`CREATE TABLE IF NOT EXISTS screened_log (
+    mint TEXT PRIMARY KEY, symbol TEXT, at INTEGER, age_min REAL, signal_mcap REAL, liquidity REAL,
+    top10_pct REAL, max_holder_pct REAL, dev_pct REAL,
+    peak_mcap REAL, peak_at INTEGER, low_mcap REAL, low_at INTEGER, last_mcap REAL, last_at INTEGER, rugged_at INTEGER
+  )`);
+  const scrInsert = db.prepare(`INSERT OR IGNORE INTO screened_log VALUES (:mint, :symbol, :now, :age_min, :mcap, :liquidity,
+    :top10_pct, :max_holder_pct, :dev_pct, :mcap, :now, :mcap, :now, :mcap, :now, NULL)`);
+  const scrTrack = db.prepare(`UPDATE screened_log SET
+    peak_at = CASE WHEN :mcap > peak_mcap THEN :now ELSE peak_at END, peak_mcap = MAX(peak_mcap, :mcap),
+    low_at = CASE WHEN :mcap < low_mcap THEN :now ELSE low_at END, low_mcap = MIN(low_mcap, :mcap),
+    last_mcap = :mcap, last_at = :now, rugged_at = CASE WHEN :rugged = 1 THEN COALESCE(rugged_at, :now) ELSE rugged_at END
+    WHERE mint = :mint`);
+
   // Sinyal lama (sebelum ada catatan ini) disalin sekali dari tabel koin, ciri-cirinya tidak diketahui
   db.exec(`INSERT OR IGNORE INTO signal_log (mint, symbol, name, image_url, pair_url, pair_address, level, best_level,
       signal_at, signal_mcap, peak_mcap, peak_at, low_mcap, low_at, last_mcap, last_at, backfilled)
@@ -164,6 +178,20 @@ export function openDb(path) {
     trackSignal(m, now = Date.now()) {
       if (!(m.marketCapUsd > 0)) return;
       sigTrack.run({ mint: m.mint, mcap: m.marketCapUsd, now, level: m.status, tier: m.tier || null, image_url: m.imageUrl || '', pair_address: m.pairAddress || '' });
+    },
+    logScreened(m, now = Date.now()) {
+      if (!(m.marketCapUsd > 0)) return;
+      scrInsert.run({
+        mint: m.mint, symbol: m.symbol || '', now, age_min: m.graduatedAt ? (now - m.graduatedAt) / 60000 : null,
+        mcap: m.marketCapUsd, liquidity: m.liquidityUsd || 0, top10_pct: m.holders?.top10Pct ?? null,
+        max_holder_pct: m.holders?.maxHolderPct ?? null, dev_pct: m.holders?.devPct ?? null,
+      });
+    },
+    trackScreened(mint, mcap, rugged = false, now = Date.now()) {
+      if (mcap > 0) scrTrack.run({ mint, mcap, now, rugged: rugged ? 1 : 0 });
+    },
+    screenedLog() {
+      return db.prepare('SELECT * FROM screened_log ORDER BY at DESC LIMIT 1000').all();
     },
     // Likuiditas dicabut: dicatat sekali, sinyalnya selalu dihitung gagal
     markRug(mint, now = Date.now()) {

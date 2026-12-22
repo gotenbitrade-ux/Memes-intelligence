@@ -205,6 +205,8 @@ function exportData() {
     paper_trade_haiku: { ringkasan: haikuPaper.summary(), posisi: all('SELECT * FROM haiku_paper_positions ORDER BY opened_at') },
     paper_trade_manual: { ringkasan: paper.summary(), posisi: all('SELECT * FROM paper_positions ORDER BY opened_at') },
     catatan_sinyal_detektor: store.signalLog(),
+    // Ditolak karena holder terlalu rata, tidak pernah bersinyal: apakah aturan itu benar?
+    koin_ditolak_holder_rata: store.screenedLog().map((r) => ({ ...r, outcome: outcome(r), mult: maxMult(r) })),
     pemakaian: all('SELECT * FROM haiku_usage ORDER BY ts'),
   };
 }
