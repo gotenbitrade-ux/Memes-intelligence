@@ -14,6 +14,7 @@ import { discoverTrending } from './discover.js';
 import { checkHolders, makeRpc } from './holders.js';
 import { createOrigins } from './origins.js';
 import { createTelegram } from './telegram.js';
+import { createLabelNotifier } from './label-notify.js';
 import { createSmartCoins } from './smartcoins.js';
 import { checkBuy } from './buy-check.js';
 import { createSmartNotifier } from './smart-notify.js';
@@ -30,21 +31,17 @@ const haiku = createHaikuStore(store.db, config.haiku);
 const haikuPaper = createHaikuPaper(store.db, config.haiku.paper, config.paper.costPct);
 const judge = createJudge({
   store: haiku, cfg: config.haiku, log: (...a) => console.log(new Date().toISOString(), ...a),
-  // Setelah Haiku menilai: masuk paper trade milik Haiku (KUAT/SEDANG), lalu KUAT dikirim ke Telegram
+  // Setelah Haiku menilai: masuk paper trade milik Haiku (KUAT/SEDANG), lalu label dikirim ke Telegram
   onDecision: async (m, d) => {
-    // Label akhir = yang lebih rendah antara detektor dan Haiku. KUAT baru dikirim di sini, setelah keduanya setuju.
+    // Label akhir di web = yang lebih rendah antara detektor dan Haiku
     const c = tracker.setAiVerdict(m.mint, d.verdict);
-    if (c) {
-      store.setFinalTier(m.mint, c.bestTier);
-      const fresh = tracker.metrics(c);
-      if (fresh.tier === 'kuat') await telegram.notifySignal(fresh, SITE_URL).catch((e) => log('telegram error', e?.message || e));
-    }
+    if (c) store.setFinalTier(m.mint, c.bestTier);
     // Penilaian ulang tidak pernah membuka posisi baru (hanya boleh menurunkan label)
     const opened = d.again ? null : haikuPaper.open({ ...m, ...d });
-    if (d.verdict === 'kuat' && !d.again) {
-      const paper = opened ? config.haiku.paper.sizeKuatUsd : 0;
-      await telegram.notifyHaiku(m, { ...d, paper }, SITE_URL);
-    }
+    const paper = opened ? (d.verdict === 'kuat' ? config.haiku.paper.sizeKuatUsd : config.haiku.paper.sizeSedangUsd) : 0;
+    // Telegram: label SEDANG/KUAT dari detektor ATAU Haiku, satu pesan per koin
+    const fresh = c ? tracker.metrics(c) : { ...m, aiVerdict: d.verdict };
+    await labelNotify.check(fresh, { reason: d.reason, setup: d.setup, redFlags: d.redFlags, paper }).catch((e) => log('telegram error', e?.message || e));
   },
 });
 if (judge.enabled) {
@@ -56,6 +53,9 @@ if (judge.enabled) {
 const smartHolderQueue = new Map(); // mint -> pairAddress (koin dibeli smart money, perlu cek holder)
 const telegram = createTelegram(store.db, { log: (...a) => console.log(new Date().toISOString(), ...a) });
 const SITE_URL = process.env.SITE_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : '');
+const labelNotify = createLabelNotifier({
+  db: store.db, telegram, haiku, haikuEnabled: judge.enabled, siteUrl: SITE_URL, log: (...a) => console.log(new Date().toISOString(), ...a),
+});
 if (telegram.enabled) {
   setInterval(() => telegram.pollUpdates(), 20000);
   setTimeout(() => telegram.pollUpdates(), 5000);
@@ -171,7 +171,8 @@ async function poll() {
           else if (judge.enabled && c.status !== 'watching' && c.aiVerdict && c.aiVerdict !== 'kuat' && haiku.canRejudge(mint, rejudgeInfo(m))) {
             judge.judge(m, smart.attach([{ mint }])[0]?.smart || [], { again: true });
           }
-          if (m.tier === 'kuat') telegram.notifySignal(m, SITE_URL).catch((e) => log('telegram error', e?.message || e));
+          // Telegram: label SEDANG/KUAT dari detektor (atau Haiku), satu pesan per koin
+          if (c.status !== 'watching') labelNotify.check(m).catch((e) => log('telegram error', e?.message || e));
         } else if (!c) {
           // Koin sudah tidak dipantau tapi pernah bersinyal: hasilnya tetap diikuti 24 jam lagi
           store.trackSignal({ mint, marketCapUsd: snap.marketCapUsd, status: '', imageUrl: snap.imageUrl, pairAddress: snap.pairAddress });

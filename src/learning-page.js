@@ -198,7 +198,7 @@ ${haikuPaperSection(hp, cfg)}
   <h2>🧭 Cara Haiku belajar</h2>
   <ol class="steps">
     <li><b>Menilai.</b> Koin yang lolos syarat angka detektor dikirim ke Haiku. Ia memberi label KUAT / SEDANG / LEMAH / DITOLAK, plus jenis setup, alasan, tanda bahaya, dan kapan penilaiannya dianggap salah.</li>
-    <li><b>Bertindak.</b> Koin yang ia beri KUAT/SEDANG langsung ia beli di paper trade miliknya sendiri. Label KUAT juga dikirim ke Telegram-mu; keputusan beli sungguhan tetap di tanganmu.</li>
+    <li><b>Bertindak.</b> Koin yang ia beri KUAT/SEDANG langsung ia beli di paper trade miliknya sendiri. Label SEDANG dan KUAT darinya (atau dari detektor) juga dikirim ke Telegram-mu; keputusan beli tetap di tanganmu.</li>
     <li><b>Mencatat.</b> Semua keputusan masuk jurnal di bawah, termasuk koin yang ia tolak. Harganya diikuti 48 jam untuk tahu ia benar atau salah.</li>
     <li><b>Mengevaluasi.</b> Tiap hari Haiku membaca jurnal, paper trade-mu, dan paper trade miliknya sendiri, lalu menulis laporan dan mengusulkan pelajaran baru. Pelajaran hanya dibuat dari setup yang punya minimal ${cfg.minSamplesForLesson} koin, supaya tidak belajar dari kebetulan.</li>
     <li><b>Memakai lagi.</b> Pelajaran yang kamu setujui (maksimal ${cfg.maxLessons}) dibaca Haiku sebelum menilai koin berikutnya. Pelajaran yang terbukti salah dibuang, tidak ditumpuk.</li>

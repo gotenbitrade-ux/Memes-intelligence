@@ -65,7 +65,7 @@ export const config = {
   ],
 
   // KUAT hanya kalau detektor DAN Haiku sama-sama menilai KUAT. Selama Haiku belum menilai (atau tidak
-  // bisa menilai), paling tinggi SEDANG dan tidak dikirim ke Telegram.
+  // bisa menilai), paling tinggi SEDANG.
   requireAiForKuat: !!process.env.ANTHROPIC_API_KEY,
 
   // Jalur kedua: tren 1 jam yang kuat dan stabil (koin trending yang ramai terus,

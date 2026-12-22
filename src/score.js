@@ -86,7 +86,7 @@ export function scoreCoin(s, { level, trend1h, holders, ageMin = null } = {}) {
 
   score = Math.max(0, Math.min(100, score));
   let tier = score >= TIER_KUAT ? 'kuat' : score >= TIER_SEDANG ? 'sedang' : 'lemah';
-  // Holder belum dicek: paling tinggi SEDANG (tidak dikirim ke Telegram)
+  // Holder belum dicek: paling tinggi SEDANG
   if ((!holders || holders.unchecked) && tier === 'kuat') tier = 'sedang';
   // Sumber dana holder tidak terbaca = belum terbukti bersih: paling tinggi SEDANG
   if (tier === 'kuat' && !holderDataKnown(holders).links) tier = 'sedang';

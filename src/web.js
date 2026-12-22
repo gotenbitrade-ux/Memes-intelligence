@@ -50,6 +50,11 @@ createServer(async (req, res) => {
         const v = signalsView();
         return json(res, { ...v, invalid: v.invalid.slice(0, n), invalidTotal: v.invalid.length });
       }
+      if (url.pathname === '/api/coin') {
+        // Satu koin (tautan dari Telegram membuka panel beli koin ini)
+        const row = store.getCoin(String(url.searchParams.get('mint') || ''));
+        return json(res, row ? smart.attach([row])[0] : null);
+      }
       if (url.pathname === '/api/smartcoins') return json(res, smartCoinsView());
       if (url.pathname === '/api/summary') return json(res, { ...store.summary(), version: VERSION });
       if (url.pathname === '/api/smart') return json(res, smart.list());

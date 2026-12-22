@@ -1,4 +1,4 @@
-// NOTIFIKASI TELEGRAM: kirim pesan saat ada sinyal KUAT.
+// NOTIFIKASI TELEGRAM: kirim pesan saat detektor atau Haiku memberi label SEDANG/KUAT, dan saat smart money membeli.
 // Setel TELEGRAM_BOT_TOKEN (dari @BotFather). Lalu kirim /start ke bot itu dari Telegram:
 // chat otomatis terdaftar. Opsional: TELEGRAM_CHAT_ID untuk langsung isi chat tujuan.
 
@@ -57,7 +57,7 @@ export function createTelegram(db, { log = () => {}, fetchImpl = fetch } = {}) {
       const text = (m.text || '').trim();
       if (text.startsWith('/start')) {
         db.prepare('INSERT OR IGNORE INTO tg_chats (chat_id, name, added_at) VALUES (?, ?, ?)').run(String(m.chat.id), m.chat.username || m.chat.first_name || '', Date.now());
-        await call('sendMessage', { chat_id: m.chat.id, text: '✅ Notifikasi MEME INTELLIGENCE aktif.\nKamu akan menerima pesan saat ada sinyal KUAT atau smart money pilihanmu membeli koin.\nKetik /tes untuk contoh notifikasi, /stop untuk berhenti.' }).catch(() => {});
+        await call('sendMessage', { chat_id: m.chat.id, text: '✅ Notifikasi MEME INTELLIGENCE aktif.\nKamu akan menerima pesan saat detektor atau Haiku memberi label SEDANG/KUAT, atau smart money pilihanmu membeli koin.\nKetik /tes untuk contoh notifikasi, /stop untuk berhenti.' }).catch(() => {});
         log('telegram: chat terdaftar', m.chat.id);
       } else if (text.startsWith('/tes') || text.startsWith('/test')) {
         // Contoh notifikasi KUAT (data contoh, bukan sinyal asli) untuk mengecek tampilan
@@ -66,7 +66,8 @@ export function createTelegram(db, { log = () => {}, fetchImpl = fetch } = {}) {
           marketCapUsd: 97344, liquidityUsd: 20896, buys5m: 435, sells5m: 304, avgTrade5mUsd: 41,
           holders: { top10Pct: 23.3, devPct: 0.4, bundleSize: 1, clusterSize: 1 }, pairUrl: 'https://dexscreener.com/solana',
         };
-        await call('sendMessage', { chat_id: m.chat.id, text: '🧪 TES\n\n' + formatSignal(sample, siteUrlOf()), parse_mode: 'HTML', disable_web_page_preview: true }).catch((e) => log(e.message));
+        const sampleD = { reason: 'Contoh alasan Haiku: beli merata, holder bersih, momentum masih naik.', setup: 'momentum pasca-lulus', redFlags: ['contoh tanda bahaya'], paper: 50 };
+        await call('sendMessage', { chat_id: m.chat.id, text: '🧪 TES\n\n' + formatLabel({ ...sample, status: 'candidate', detectorTier: 'kuat', aiVerdict: 'sedang' }, { det: 'kuat', ai: 'sedang', level: 'kuat', d: sampleD }, siteUrlOf()), parse_mode: 'HTML', disable_web_page_preview: true }).catch((e) => log(e.message));
         await call('sendMessage', { chat_id: m.chat.id, text: '🧪 TES\n\n' + formatSmartBuy(SMART_SAMPLE(), siteUrlOf()), parse_mode: 'HTML', disable_web_page_preview: true }).catch((e) => log(e.message));
         log('telegram: pesan tes terkirim', m.chat.id);
       } else if (text.startsWith('/stop')) {
@@ -98,6 +99,26 @@ export function createTelegram(db, { log = () => {}, fetchImpl = fetch } = {}) {
     return true;
   }
 
+  // Pesan label (SEDANG/KUAT). replyIds = {chat_id: message_id} pesan pertama, untuk balasan.
+  // Hasil: berapa chat yang menerima + id pesan per chat.
+  async function sendLabel(text, replyIds = null) {
+    if (!enabled) return { sent: 0, ids: {} };
+    let sent = 0;
+    const ids = {};
+    for (const chat_id of chats()) {
+      const body = { chat_id, text, parse_mode: 'HTML', disable_web_page_preview: true };
+      if (replyIds && replyIds[chat_id]) body.reply_parameters = { message_id: replyIds[chat_id], allow_sending_without_reply: true };
+      try {
+        const r = await call('sendMessage', body);
+        ids[chat_id] = r?.message_id;
+        sent++;
+      } catch (e) {
+        log('telegram kirim gagal', chat_id, e.message);
+      }
+    }
+    return { sent, ids };
+  }
+
   // Smart money membeli koin baru. true hanya kalau ada chat yang menerima
   async function notifySmartBuy(d, siteUrl = '') {
     if (!enabled) return false;
@@ -106,7 +127,7 @@ export function createTelegram(db, { log = () => {}, fetchImpl = fetch } = {}) {
     return sent > 0;
   }
 
-  return { enabled, pollUpdates, notifySignal, notifyHaiku, notifySmartBuy, chatCount: () => chats().length };
+  return { enabled, pollUpdates, notifySignal, notifyHaiku, notifySmartBuy, sendLabel, chatCount: () => chats().length };
 }
 
 const siteUrlOf = () => process.env.SITE_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : '');
@@ -189,5 +210,73 @@ export function formatSmartBuy({ mint, snap: s, holders: h, buyers, holdersNow =
     ``,
     `<code>${esc(mint)}</code>`,
     `<a href="https://pump.fun/coin/${mint}">pump.fun</a> · <a href="${esc(s.pairUrl || 'https://dexscreener.com/solana/' + mint)}">chart</a>${siteUrl ? ` · <a href="${siteUrl}">web</a>` : ''}`,
+  ].filter((x) => x !== null).join('\n');
+}
+
+// ---------- Pesan label SEDANG / KUAT (detektor atau Haiku) ----------
+const usdS = (n) => '$' + (n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : Math.round(n || 0));
+const escS = (s) => String(s ?? '').replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
+const TAG = { kuat: 'KUAT', sedang: 'SEDANG', lemah: 'LEMAH', tolak: 'DITOLAK' };
+const tagOf = (t) => (t ? TAG[t] || t.toUpperCase() : 'belum menilai');
+const isUp = (t) => t === 'sedang' || t === 'kuat';
+const coinLink = (siteUrl, mint) => (siteUrl ? `${siteUrl}/?koin=${encodeURIComponent(mint)}` : '');
+const flagsOf = (d) => {
+  let f = d?.redFlags ?? d?.red_flags ?? [];
+  if (typeof f === 'string') { try { f = JSON.parse(f); } catch { f = []; } }
+  return (Array.isArray(f) ? f : []).filter(Boolean).slice(0, 2);
+};
+function who(det, ai) {
+  if (isUp(det) && isUp(ai)) return 'detektor &amp; Haiku';
+  return isUp(ai) ? 'Haiku' : 'detektor';
+}
+function links(m, siteUrl) {
+  const web = coinLink(siteUrl, m.mint);
+  return `${web ? `🛒 <a href="${escS(web)}">beli di web</a> · ` : ''}<a href="https://pump.fun/coin/${escS(m.mint)}">pump.fun</a> · <a href="${escS(m.pairUrl || 'https://dexscreener.com/solana/' + m.mint)}">chart</a>`;
+}
+
+// Pesan pertama untuk satu koin
+export function formatLabel(m, { det, ai, level, d = {} }, siteUrl = '') {
+  const h = m.holders || {};
+  const ageMin = m.graduatedAt ? Math.max(0, Math.round((Date.now() - m.graduatedAt) / 60000)) : null;
+  const age = ageMin == null ? null : ageMin < 60 ? ageMin + ' menit' : Math.round(ageMin / 60) + ' jam';
+  const flags = flagsOf(d);
+  return [
+    `${level === 'kuat' ? '🟢' : '🟡'} <b>${tagOf(level)}</b> dari ${who(det, ai)} · ${escS(m.symbol)}`,
+    escS(m.name),
+    ``,
+    `Detektor: <b>${tagOf(det)}</b> · Haiku: <b>${tagOf(ai)}</b>`,
+    ai && d.reason ? `💬 ${escS(String(d.reason).slice(0, 220))}` : null,
+    ai && flags.length ? `⚠️ ${flags.map(escS).join(' · ')}` : null,
+    ``,
+    `MC saat sinyal <b>${usdS(m.marketCapUsd)}</b> · likuiditas ${usdS(m.liquidityUsd)}`,
+    `Beli/jual 5m ${m.buys5m ?? 0}/${m.sells5m ?? 0}${age ? ` · lulus ${age} lalu` : ''}`,
+    h.unchecked ? `⚠️ Holder belum terbaca` : h.top10Pct != null ? `Holder: top 10 ${h.top10Pct}% · dev ${h.devPct ?? '-'}% · bundle ${h.bundleSize ?? '-'}` : null,
+    d.paper ? `📒 Haiku masuk paper trade-nya $${d.paper}` : null,
+    ``,
+    `<code>${escS(m.mint)}</code>`,
+    links(m, siteUrl),
+  ].filter((x) => x !== null).join('\n');
+}
+
+// Label naik dari SEDANG ke KUAT
+export function formatLabelUp(m, { det, ai, d = {} }, siteUrl = '') {
+  return [
+    `⬆️ <b>NAIK KE KUAT</b> · ${escS(m.symbol)}`,
+    `Detektor: <b>${tagOf(det)}</b> · Haiku: <b>${tagOf(ai)}</b>`,
+    ai === 'kuat' && d.reason ? `💬 ${escS(String(d.reason).slice(0, 200))}` : null,
+    `MC sekarang <b>${usdS(m.marketCapUsd)}</b>`,
+    d.paper ? `📒 Haiku masuk paper trade-nya $${d.paper}` : null,
+    `<code>${escS(m.mint)}</code>`,
+    links(m, siteUrl),
+  ].filter((x) => x !== null).join('\n');
+}
+
+// Haiku menurunkan penilaian setelah pesan terkirim
+export function formatLabelDown(m, { det, ai, d = {} }, siteUrl = '') {
+  return [
+    `⬇️ <b>Haiku: ${tagOf(ai)}</b> · ${escS(m.symbol)}`,
+    d.reason ? `💬 ${escS(String(d.reason).slice(0, 200))}` : null,
+    `Label sekarang: detektor ${tagOf(det)} · Haiku ${tagOf(ai)} · MC ${usdS(m.marketCapUsd)}`,
+    links(m, siteUrl),
   ].filter((x) => x !== null).join('\n');
 }

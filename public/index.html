@@ -763,7 +763,18 @@ $('grid').addEventListener('click', (e) => {
   if (card) openSheet(card.dataset.mint);
 });
 
-load();
+// Tautan dari Telegram (?koin=<mint>): langsung buka panel beli koin itu
+const deepMint = new URLSearchParams(location.search).get('koin');
+async function openDeepLink() {
+  if (!deepMint) return;
+  try { history.replaceState(null, '', location.pathname); } catch {}
+  if (!coins.some((x) => x.mint === deepMint)) {
+    try { const c = await getJson('/api/coin?mint=' + encodeURIComponent(deepMint)); if (c && c.mint) coins.push(c); } catch {}
+  }
+  if (coins.some((x) => x.mint === deepMint)) openSheet(deepMint);
+  else toast('Koin ini tidak ada di web (mungkin sudah dikeluarkan).');
+}
+load().then(openDeepLink);
 // refresh tiap 10 detik, kecuali panel beli terbuka, tab sedang di belakang, atau muat sebelumnya belum selesai
 setInterval(() => {
   if (loading || document.hidden || sheetMint || (document.activeElement && document.activeElement.matches('input'))) return;
