@@ -321,7 +321,17 @@ function ageShort(ms) {
 }
 const tagText = { kuat:'KUAT', sedang:'SEDANG', lemah:'LEMAH' };
 const su = (n) => { n = Number(n) || 0; const t = (v) => String(+v.toFixed(1)); return n >= 1e9 ? t(n / 1e9) + 'B' : n >= 1e6 ? t(n / 1e6) + 'M' : n >= 1e5 ? Math.round(n / 1e3) + 'K' : n >= 1e3 ? t(n / 1e3) + 'K' : n.toFixed(0); };
+// Harga langsung per koin (diisi listTick); dipakai lagi saat daftar digambar ulang supaya angkanya tidak mundur
+const livePx = new Map();
+const moved = (v, k) => (v == null ? null : ((1 + v / 100) * k - 1) * 100);
+function withLive(c) {
+  const p = livePx.get(c.mint);
+  if (!p || Date.now() - p.got > 20000 || !(c.market_cap_usd > 0)) return c;
+  const k = p.mcap / c.market_cap_usd;
+  return { ...c, market_cap_usd: p.mcap, price_change_5m: p.pc5m ?? c.price_change_5m, price_change_1h: moved(c.price_change_1h, k) };
+}
 function coinCard(c) {
+  c = withLive(c);
   const t = (c.buys_5m || 0) + (c.sells_5m || 0);
   const buyPct = t ? Math.round((c.buys_5m / t) * 100) : 50;
   const flags = (c.flags || '').split(',').filter((f) => flagText[f]).map((f) => `<span class="flag">${flagText[f]}</span>`);
@@ -339,12 +349,12 @@ function coinCard(c) {
     <div class="rmid">
       <div class="rl1"><span class="n">${esc(c.name || c.symbol) || '?'}</span>${tagText[c.tier] && c.status !== 'watching' ? `<span class="tag t-${c.tier}">${tagText[c.tier]}</span>` : ''}${view === 'live' && c.live_count >= 2 ? `<span class="tag again" title="sudah ${Number(c.live_count)} kali masuk kolom Sedang bersinyal">🔁 ${Number(c.live_count)}</span>` : ''}</div>
       <div class="rl2"><span class="tk">${esc(c.symbol)}</span><span class="ag">🌱 ${ageShort(c.created_at)}</span>${socials}</div>
-      <div class="rl3"><span title="beli/jual 5 menit">🛒<b class="g">${c.buys_5m || 0}</b>/<b class="r">${c.sells_5m || 0}</b></span><span title="rata-rata per transaksi">💵<b>$${(Number(c.avg_trade_5m_usd) || 0).toFixed(0)}</b></span><span title="likuiditas">💧<b>$${su(c.liquidity_usd)}</b></span><span class="${cls(c.price_change_5m)}">${pct(c.price_change_5m)} 5m</span></div>
+      <div class="rl3"><span title="beli/jual 5 menit">🛒<b class="g">${c.buys_5m || 0}</b>/<b class="r">${c.sells_5m || 0}</b></span><span title="rata-rata per transaksi">💵<b>$${(Number(c.avg_trade_5m_usd) || 0).toFixed(0)}</b></span><span title="likuiditas">💧<b>$${su(c.liquidity_usd)}</b></span><span class="p5 ${cls(c.price_change_5m)}">${pct(c.price_change_5m)} 5m</span></div>
       ${flags.length ? `<div class="rflags">${flags.join('')}</div>` : ''}
     </div>
     <div class="rr">
       <div>V <b>$${su(vol)}</b> MC <span class="mcv">$${su(c.market_cap_usd)}</span></div>
-      <div class="${cls(c.price_change_1h)}">${pct(c.price_change_1h)} 1j</div>
+      <div class="p1 ${cls(c.price_change_1h)}">${pct(c.price_change_1h)} 1j</div>
       <div class="bs"><i style="width:${buyPct}%"></i><i class="s" style="width:${100 - buyPct}%"></i></div>
       <div>TX <b>${su(tx)}</b></div>
     </div>
@@ -532,6 +542,31 @@ async function liveTick() {
   finally { liveBusy = false; }
 }
 setInterval(liveTick, 5000);
+// Daftar: harga langsung tiap 5 detik untuk koin yang sedang terlihat di layar (maksimal 30)
+let listBusy = false;
+async function listTick() {
+  if (listBusy || sheetMint || document.hidden) return;
+  const mints = [...document.querySelectorAll('#grid .row[data-mint]')]
+    .filter((r) => { const b = r.getBoundingClientRect(); return b.bottom > 0 && b.top < innerHeight; })
+    .map((r) => r.dataset.mint).slice(0, 30);
+  if (!mints.length) return;
+  listBusy = true;
+  try {
+    const px = await getJson('/api/prices?mints=' + mints.join(','));
+    const got = Date.now();
+    for (const [m, p] of Object.entries(px)) if (p && p.mcap != null) livePx.set(m, { ...p, got });
+    for (const r of document.querySelectorAll('#grid .row[data-mint]')) {
+      const c = px[r.dataset.mint] && coins.find((x) => x.mint === r.dataset.mint);
+      if (!c) continue;
+      const v = withLive(c);
+      r.querySelector('.mcv').textContent = '$' + su(v.market_cap_usd);
+      const set = (q, x, t) => { const el = r.querySelector(q); if (el) { el.textContent = pct(x) + t; el.className = q.slice(1) + ' ' + cls(x); } };
+      set('.p5', v.price_change_5m, ' 5m');
+      set('.p1', v.price_change_1h, ' 1j');
+    }
+  } catch {} finally { listBusy = false; }
+}
+setInterval(listTick, 5000);
 function blockCoin(mint) {
   const c = coins.find((x) => x.mint === mint) || {};
   if (!confirm(`Keluarkan ${c.symbol || 'koin ini'} dari web? Koin ini tidak akan dipantau dan tidak muncul lagi.`)) return;
@@ -698,7 +733,7 @@ function header(sum) {
   const e = sum.engine;
   const engineAge = e ? Math.round((Date.now() - e.ts) / 1000) : null;
   $('dot').className = 'dot' + (engineAge != null && engineAge < 60 ? ' on' : '');
-  $('updated').textContent = engineAge == null ? 'mesin belum jalan' : `live · ${engineAge} dtk lalu`;
+  $('updated').textContent = engineAge == null ? 'mesin belum jalan' : `detektor · ${engineAge} dtk lalu`;
   $('stats').innerHTML = [
     ['🟢 Kuat 24j', sum.strong24h ?? 0],
     ['🟡 Kandidat 24j', sum.candidate24h ?? 0],
@@ -802,7 +837,7 @@ async function openDeepLink() {
   if (coins.some((x) => x.mint === deepMint)) openSheet(deepMint);
   else toast('Koin ini tidak ada di web (mungkin sudah dikeluarkan).');
 }
-load().then(openDeepLink);
+load().then(openDeepLink).then(listTick);
 // refresh tiap 10 detik, kecuali panel beli terbuka, tab sedang di belakang, atau muat sebelumnya belum selesai
 setInterval(() => {
   if (loading || document.hidden || sheetMint || (document.activeElement && document.activeElement.matches('input'))) return;

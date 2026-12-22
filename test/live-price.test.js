@@ -75,6 +75,29 @@ test('harga langsung: likuiditas dicabut = nilai nol walau rasio vault masih sam
   assert.ok(p.mcap <= 1.0001 && p.price < 1e-6);
 });
 
+test('daftar: banyak koin dalam satu panggilan, koin yang gagal tetap dapat harga DexScreener', async () => {
+  const ms = [11, 12, 13].map((n) => b58encode(Buffer.alloc(32, n)));
+  const pool = (n) => { const b = Buffer.alloc(300); Buffer.alloc(32, n).copy(b, 43); b.fill(n + 40, 139, 171); b.fill(n + 80, 171, 203); return b.toString('base64'); };
+  let now = 0, dex = 0; const calls = []; let quote = '100';
+  const live = createLivePrice({
+    clock: () => now, chainTimeoutMs: 50,
+    fetchSnaps: async (l) => { dex++; return { snapshots: new Map(l.filter((m) => ms.includes(m)).map((m) => [m, dexSnap({ pairAddress: 'P' + ms.indexOf(m), priceUsd: 0.01 })])) }; },
+    rpc: async (m, [keys, o]) => {
+      calls.push(m);
+      if (o.encoding === 'base64') return { value: keys.map((k) => ({ owner: k === 'P2' ? 'lain' : PUMPSWAP_PROGRAM, data: [pool(11 + Number(k[1])), 'base64'] })) };
+      return { value: keys.map((k, i) => (i % 3 === 2 ? { data: [pool(11), 'base64'] } : { data: { parsed: { info: { tokenAmount: { uiAmountString: i % 3 ? quote : '1000000', decimals: i % 3 ? 9 : 6 } } } } })) };
+    },
+  });
+  let r = await live.many([...ms, 'tidakada']);
+  assert.equal(dex, 1); assert.deepEqual(calls, ['getMultipleAccounts', 'getMultipleAccounts']);
+  assert.equal(r.get(ms[0]).src, 'chain'); assert.equal(r.get(ms[2]).src, 'dex'); assert.equal(r.get('tidakada'), null);
+  await live.many(ms); assert.equal(calls.length, 2); // masih segar
+  now = 5000; quote = '141.4';
+  r = await live.many(ms);
+  near(r.get(ms[1]).mcap, 141400); assert.equal(dex, 1);
+  near((await live(ms[1])).mcap, 141400); // panel dan daftar memakai angka yang sama
+});
+
 test('snapshot DexScreener menghitung harga SOL dari priceUsd / priceNative', () => {
   near(toSnapshot({ priceUsd: '0.02', priceNative: '0.0001' }).quoteUsd, 200);
   assert.equal(toSnapshot({ priceUsd: '0.02' }).quoteUsd, 0);

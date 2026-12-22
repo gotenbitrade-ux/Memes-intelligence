@@ -13,7 +13,7 @@ import { createHaikuStore } from './haiku-store.js';
 import { learningHtml } from './learning-page.js';
 import { setLessonStatus } from './haiku.js';
 import { createHaikuPaper } from './haiku-paper.js';
-import { createLivePrice } from './live-price.js';
+import { createLivePrice, MAX_MANY } from './live-price.js';
 
 const store = openDb(config.dbPath);
 const paper = createPaper(store.db, config.paper);
@@ -32,6 +32,14 @@ async function refreshPrice(mint) {
   try {
     const p = await livePrice(mint, { fresh: true });
     if (p) paper.setPrice(mint, p.price, p.mcap);
+  } catch {}
+}
+
+// Kartu paper trade: nilai posisi terbuka mengikuti harga pool, bukan cek 1 menit sekali
+async function refreshOpenPositions() {
+  try {
+    const mints = paper.openMints();
+    if (mints.length) for (const [mint, p] of await livePrice.many(mints)) if (p) paper.setPrice(mint, p.price, p.mcap, p.at);
   } catch {}
 }
 
@@ -60,9 +68,15 @@ createServer(async (req, res) => {
         const mint = String(url.searchParams.get('mint') || '');
         return json(res, store.getCoin(mint) ? await livePrice(mint) : null);
       }
+      if (url.pathname === '/api/prices') {
+        // Harga langsung untuk koin yang terlihat di daftar (hanya koin yang ada di web)
+        const mints = String(url.searchParams.get('mints') || '').split(',').slice(0, MAX_MANY).filter((m) => m && store.getCoin(m));
+        return json(res, mints.length ? Object.fromEntries([...await livePrice.many(mints)].filter(([, p]) => p)) : {});
+      }
       if (url.pathname === '/api/smartcoins') return json(res, smartCoinsView());
       if (url.pathname === '/api/summary') return json(res, { ...store.summary(), version: VERSION });
       if (url.pathname === '/api/smart') return json(res, smart.list());
+      if (url.pathname === '/api/paper') await refreshOpenPositions();
       if (url.pathname === '/api/paper') return json(res, { summary: paper.summary(), positions: paper.list(), pin: !!PIN, resetUsd: config.paper.resetBalanceUsd });
       if (url.pathname === '/api/belajar/export') {
         // Unduh semua data belajar (tanpa API key) untuk cadangan atau untuk model AI berikutnya
