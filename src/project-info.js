@@ -154,6 +154,7 @@ export function createProjectInfo({ db, judge, haiku, cfg, rpc = null, get = saf
       const g = await gather(c, { rpc, get });
       const sources = [g.description && 'deskripsi koin', g.posts?.length && 'postingan X', g.site?.teks && 'situs'].filter(Boolean);
       const data = {
+        tanggal_hari_ini: new Date(now + 7 * 3600e3).toISOString().slice(0, 10),
         nama: String(c.name || '').slice(0, 60), simbol: String(c.symbol || '').slice(0, 20),
         deskripsi_pembuat: g.description || null, postingan_x_yang_ditautkan: g.posts || [], tautan_x_lain: g.xOther || [],
         situs: g.site || null, tidak_terbaca: g.errors.map((e) => e.split(':')[0]),
