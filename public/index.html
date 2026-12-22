@@ -453,9 +453,9 @@ function sheetHtml(c) {
   const link = c.pair_url || `https://dexscreener.com/solana/${c.mint}`;
   return `<div class="sbar"><button class="sback" id="sback" aria-label="tutup">‹</button>
       <div class="simg">${avatar(c)}</div><span class="ssym">${esc(c.symbol) || '?'}</span><span class="ssep"></span>
-      <span class="sage">🌱 ${ageShort(c.created_at)}</span><span class="smc">$${su(now)}</span></div>
+      <span class="sage">🌱 ${ageShort(c.created_at)}</span><span class="smc" id="lvTop">$${su(now)}</span></div>
     <div class="head">${avatar(c)}<div class="who"><div class="sym">${esc(c.symbol) || '?'}</div><div class="nm">${esc(c.name)}</div>
-      <div class="mc">MC <b>$${usd(now)}</b> <span class="${cls(c.price_change_5m)}">${pct(c.price_change_5m)} 5m</span></div></div>
+      <div class="mc">MC <b id="lvMc">$${usd(now)}</b> <span id="lvPc" class="${cls(c.price_change_5m)}">${pct(c.price_change_5m)} 5m</span> <small id="lvAt" style="color:var(--dim2)"></small></div></div>
       <span class="badge ${c.status !== 'watching' && c.tier ? 'bt-' + esc(c.tier) : 'b-watching'}">${c.status !== 'watching' && c.tier ? tagText[c.tier] : 'DIPANTAU'}</span></div>
     ${chartHtml(c)}
     ${auditHtml(c)}
@@ -465,9 +465,9 @@ function sheetHtml(c) {
     </div>
     <div class="ath">
       <div><span>ATH market cap (sejak lulus)</span><b>$${usd(peak)}</b><span>jam ${hhmm(c.peak_market_cap_at)}</span></div>
-      <div><span>Jarak dari ATH</span><b class="${cls(fromPeak)}">${pct(fromPeak)}</b></div>
+      <div><span>Jarak dari ATH</span><b id="lvPeak" class="${cls(fromPeak)}">${pct(fromPeak)}</b></div>
       <div><span>MC saat sinyal pertama</span><b>${sig != null ? '$' + usd(sig) : '-'}</b><span>jam ${hhmm(c.signal_at)}</span></div>
-      <div><span>Hasil sejak sinyal</span><b class="${cls(sinceSignal)}">${pct(sinceSignal)}</b><span>naik maks ${pct(peakFromSignal)}</span></div>
+      <div><span>Hasil sejak sinyal</span><b id="lvSig" class="${cls(sinceSignal)}">${pct(sinceSignal)}</b><span>naik maks ${pct(peakFromSignal)}</span></div>
     </div>
     ${(c.smart || []).length ? `<div class="buybox"><h4>🧠 Smart money di koin ini</h4>${c.smart.map((x) => `<div class="foot" style="font-size:13px;padding:3px 0"><span>${esc(x.username || x.wallet.slice(0, 6) + '…')}</span><span>${x.holding ? 'masuk, terlihat jam ' + hhmm(x.firstSeen) : 'sudah keluar'}</span></div>`).join('')}</div>` : ''}
     <div class="buybox">
@@ -493,6 +493,7 @@ function openSheet(mint) {
   $('sheet').querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => { $('amt').value = b.dataset.q; lastAmount = Number(b.dataset.q); }));
   $('blockBtn').onclick = () => blockCoin(mint);
   $('sback').onclick = closeSheet;
+  liveTick();
   $('sheet').querySelectorAll('[data-tf]').forEach((b) => (b.onclick = () => {
     chartTf = b.dataset.tf;
     $('chartFrame').src = chartSrc(b.parentNode.dataset.pair);
@@ -507,6 +508,29 @@ function openSheet(mint) {
     });
   };
 }
+// Panel terbuka: ambil harga langsung tiap 5 detik (daftar di belakangnya tetap diam supaya input beli tidak terganggu)
+let liveBusy = false;
+async function liveTick() {
+  const mint = sheetMint;
+  if (!mint || liveBusy || document.hidden || !$('lvMc')) return;
+  liveBusy = true;
+  try {
+    const p = await getJson('/api/price?mint=' + encodeURIComponent(mint));
+    if (sheetMint !== mint || !$('lvMc')) return;
+    if (!p || p.mcap == null) { $('lvAt').textContent = '· harga tertunda'; return; }
+    const c = coins.find((x) => x.mint === mint) || {};
+    const set = (id, v, suffix = '') => { $(id).textContent = pct(v) + suffix; $(id).className = cls(v); };
+    $('lvTop').textContent = '$' + su(p.mcap);
+    $('lvMc').textContent = '$' + usd(p.mcap);
+    set('lvPc', p.pc5m, ' 5m');
+    const peak = Math.max(c.peak_market_cap_usd || 0, p.mcap);
+    set('lvPeak', peak ? (p.mcap / peak - 1) * 100 : null);
+    if (c.signal_market_cap_usd) set('lvSig', (p.mcap / c.signal_market_cap_usd - 1) * 100);
+    $('lvAt').textContent = '· ' + new Date(p.at).toLocaleTimeString('id-ID');
+  } catch { if ($('lvAt')) $('lvAt').textContent = '· harga tertunda'; }
+  finally { liveBusy = false; }
+}
+setInterval(liveTick, 5000);
 function blockCoin(mint) {
   const c = coins.find((x) => x.mint === mint) || {};
   if (!confirm(`Keluarkan ${c.symbol || 'koin ini'} dari web? Koin ini tidak akan dipantau dan tidak muncul lagi.`)) return;

@@ -14,12 +14,14 @@ import { createHaikuStore } from './haiku-store.js';
 import { learningHtml } from './learning-page.js';
 import { setLessonStatus } from './haiku.js';
 import { createHaikuPaper } from './haiku-paper.js';
+import { createLivePrice } from './live-price.js';
 
 const store = openDb(config.dbPath);
 const paper = createPaper(store.db, config.paper);
 const smart = createSmart(store.db);
 const haiku = createHaikuStore(store.db, config.haiku);
 const haikuPaper = createHaikuPaper(store.db, config.haiku.paper, config.paper.costPct);
+const livePrice = createLivePrice();
 const html = readFileSync(new URL('../public/index.html', import.meta.url));
 // Versi halaman: berubah tiap deploy, supaya tab lama di HP otomatis muat ulang
 const VERSION = String(process.env.RAILWAY_DEPLOYMENT_ID || Date.now());
@@ -54,6 +56,11 @@ createServer(async (req, res) => {
         // Satu koin (tautan dari Telegram membuka panel beli koin ini)
         const row = store.getCoin(String(url.searchParams.get('mint') || ''));
         return json(res, row ? smart.attach([row])[0] : null);
+      }
+      if (url.pathname === '/api/price') {
+        // Harga langsung untuk panel yang sedang dibuka (hanya koin yang ada di web)
+        const mint = String(url.searchParams.get('mint') || '');
+        return json(res, store.getCoin(mint) ? await livePrice(mint) : null);
       }
       if (url.pathname === '/api/smartcoins') return json(res, smartCoinsView());
       if (url.pathname === '/api/summary') return json(res, { ...store.summary(), version: VERSION });
