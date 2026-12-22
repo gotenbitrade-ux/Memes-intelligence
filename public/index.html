@@ -67,7 +67,7 @@
   .kv div { background:var(--card2); border-radius:9px; padding:6px 8px; min-width:0; }
   .kv span { display:block; color:var(--dim2); font-size:10px; }
   .kv b { font-size:13px; white-space:nowrap; }
-  .tag.burn { background:var(--green-d); color:var(--green); } .tag.burn0 { background:var(--card2, #1c1f25); color:var(--dim); }
+  .flag.burn { background:var(--green-d); color:var(--green); } .flag.burn0 { background:var(--card2, #1c1f25); color:var(--dim); }
   .burnline { margin-top:8px; padding:9px 11px; border-radius:10px; border:1px solid var(--line); font-size:13px; } .burnline.on { border-color:var(--green); } .burnline.on b { color:var(--green); } .burnline small { display:block; color:var(--dim); font-size:11px; margin-top:2px; }
   .up { color:var(--green) !important; } .down { color:var(--red) !important; }
   .flags { display:flex; flex-wrap:wrap; gap:5px; }
@@ -338,6 +338,7 @@ function coinCard(c) {
   const buyPct = t ? Math.round((c.buys_5m / t) * 100) : 50;
   const flags = (c.flags || '').split(',').filter((f) => flagText[f]).map((f) => `<span class="flag">${flagText[f]}</span>`);
   if (c.signal_at && c.status === 'watching') flags.unshift(`<span class="flag info">pernah ${c.best_tier ? tagText[c.best_tier] : label[c.signal_level]} ${hhmm(c.signal_at)}</span>`);
+  if (burnTag(c)) flags.unshift(burnTag(c));
   const sm = (c.smart || []).filter((x) => x.holding);
   const socials = [
     c.twitter && `<a href="${esc(c.twitter)}" target="_blank" rel="noopener" title="X">${ICON.x}</a>`,
@@ -349,7 +350,7 @@ function coinCard(c) {
   return `<div class="row" data-mint="${esc(c.mint)}">
     <div class="av ${c.status !== 'watching' ? 't-' + esc(c.tier || '') : ''}">${avatar(c)}${sm.length ? `<span class="pill" title="smart money">🧠 ${sm.length}</span>` : ''}</div>
     <div class="rmid">
-      <div class="rl1"><span class="n">${esc(c.name || c.symbol) || '?'}</span>${tagText[c.tier] && c.status !== 'watching' ? `<span class="tag t-${c.tier}">${tagText[c.tier]}</span>` : ''}${view === 'live' && c.live_count >= 2 ? `<span class="tag again" title="sudah ${Number(c.live_count)} kali masuk kolom Sedang bersinyal">🔁 ${Number(c.live_count)}</span>` : ''}${burnTag(c)}</div>
+      <div class="rl1"><span class="n">${esc(c.name || c.symbol) || '?'}</span>${tagText[c.tier] && c.status !== 'watching' ? `<span class="tag t-${c.tier}">${tagText[c.tier]}</span>` : ''}${view === 'live' && c.live_count >= 2 ? `<span class="tag again" title="sudah ${Number(c.live_count)} kali masuk kolom Sedang bersinyal">🔁 ${Number(c.live_count)}</span>` : ''}</div>
       <div class="rl2"><span class="tk">${esc(c.symbol)}</span><span class="ag">🌱 ${ageShort(c.created_at)}</span>${socials}</div>
       <div class="rl3"><span title="beli/jual 5 menit">🛒<b class="g">${c.buys_5m || 0}</b>/<b class="r">${c.sells_5m || 0}</b></span><span title="rata-rata per transaksi">💵<b>$${(Number(c.avg_trade_5m_usd) || 0).toFixed(0)}</b></span><span title="likuiditas">💧<b>$${su(c.liquidity_usd)}</b></span><span class="p5 ${cls(c.price_change_5m)}">${pct(c.price_change_5m)} 5m</span></div>
       ${flags.length ? `<div class="rflags">${flags.join('')}</div>` : ''}
@@ -442,8 +443,8 @@ const burnNum = (n) => n.toLocaleString('id-ID', { maximumFractionDigits: 1 }) +
 function burnTag(c) {
   const h = holdersOf(c);
   if (!h) return '';
-  if (h.devBurnedPct >= 0.1) return `<span class="tag burn">🔥 DEV ${burnNum(h.devBurnedPct)}</span>`;
-  return h.burnedPct >= 0.1 ? `<span class="tag burn0">🔥 ${burnNum(h.burnedPct)}</span>` : '';
+  if (h.devBurnedPct >= 0.1) return `<span class="flag burn">🔥 DEV ${burnNum(h.devBurnedPct)}</span>`;
+  return h.burnedPct >= 0.1 ? `<span class="flag burn0">🔥 ${burnNum(h.burnedPct)}</span>` : '';
 }
 function burnLine(h) {
   if (h.devBurnedPct >= 0.1) return `<div class="burnline on">🔥 <b>Dev membakar ${burnNum(h.devBurnedPct)} suplai</b><small>${Number(h.devBurns)}× bakar · terakhir jam ${hhmm(h.devBurnAt)}${h.burnedPct > h.devBurnedPct + 0.1 ? ` · total dibakar ${burnNum(h.burnedPct)}` : ''}</small></div>`;
