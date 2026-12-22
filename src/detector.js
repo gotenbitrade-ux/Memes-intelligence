@@ -22,6 +22,7 @@ import { createSmartNotifier } from './smart-notify.js';
 import { createHaikuStore } from './haiku-store.js';
 import { createJudge, rejudgeInfo } from './haiku.js';
 import { createEvalNotifier } from './eval-notify.js';
+import { createProjectInfo } from './project-info.js';
 import { createHaikuPaper } from './haiku-paper.js';
 
 const store = openDb(config.dbPath);
@@ -250,6 +251,10 @@ async function holderWorker() {
   }
 }
 setInterval(holderWorker, 3000);
+
+// Penjelasan project + tesis rumor untuk koin di halaman "Sedang bersinyal" (sekali per koin, hanya bacaan)
+const projectInfo = createProjectInfo({ db: store.db, judge, haiku, cfg: config.haiku, rpc: makeRpc(), log });
+setInterval(() => projectInfo.tick(store.listCoins({ view: 'live', limit: 50, maxAgeMs: config.keepWatchingMs })), 15000);
 
 // Cari koin trending di PumpSwap (GeckoTerminal, gratis), termasuk yang lulus sebelum mesin menyala.
 let discovering = false;

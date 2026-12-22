@@ -12,6 +12,7 @@ import { createSmartCoins, judgeSmartCoin } from './smartcoins.js';
 import { createHaikuStore } from './haiku-store.js';
 import { learningHtml } from './learning-page.js';
 import { setLessonStatus } from './haiku.js';
+import { attachInfo } from './project-info.js';
 import { createHaikuPaper } from './haiku-paper.js';
 import { createLivePrice, MAX_MANY } from './live-price.js';
 
@@ -66,7 +67,8 @@ createServer(async (req, res) => {
       if (url.pathname === '/api/coins') {
         const view = url.searchParams.get('view') || 'signals';
         const limit = Math.min(Number(url.searchParams.get('limit') || 100), 500);
-        return json(res, smart.attach(store.listCoins({ view, limit, maxAgeMs: config.keepWatchingMs })));
+        const list = smart.attach(store.listCoins({ view, limit, maxAgeMs: config.keepWatchingMs }));
+        return json(res, view === 'live' ? attachInfo(store.db, list) : list);
       }
       if (url.pathname === '/api/signals') {
         // Riwayat sinyal tidak berlaku dikirim sebagian (default 50 terbaru), supaya data tiap 10 detik tetap kecil

@@ -306,7 +306,13 @@ export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY
     }
   }
 
-  return { judge, dailyEval, evalError: () => evalErr, enabled: !!(cfg.enabled && apiKey) };
+  // Pertanyaan lain ke Haiku (mis. penjelasan project): antrean, catatan biaya, dan batas harian yang sama
+  const ask = (kind, system, user, maxTokens) => enqueue(() => {
+    if (store.overBudget()) throw new Error('batas harian tercapai');
+    return call(kind, system, user, maxTokens);
+  });
+
+  return { judge, ask, dailyEval, evalError: () => evalErr, enabled: !!(cfg.enabled && apiKey) };
 }
 
 // Setujui / buang / aktifkan lagi pelajaran (dari tombol di /belajar)

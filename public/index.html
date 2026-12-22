@@ -67,6 +67,12 @@
   .kv div { background:var(--card2); border-radius:9px; padding:6px 8px; min-width:0; }
   .kv span { display:block; color:var(--dim2); font-size:10px; }
   .kv b { font-size:13px; white-space:nowrap; }
+  .pinfo { margin:8px 0 14px; border:1px solid var(--line); border-radius:12px; background:var(--card); }
+  .row:has(+ .pinfo) { border-bottom:0; padding-bottom:4px; }
+  .pinfo button { width:100%; display:flex; align-items:center; gap:8px; min-height:44px; padding:0 14px; background:none; border:0; color:var(--text); font:inherit; font-size:13px; font-weight:700; text-align:left; cursor:pointer; }
+  .pinfo button b { margin-left:auto; font-size:22px; font-weight:500; line-height:1; color:var(--green); }
+  .pbody { padding:0 14px 13px; font-size:14px; line-height:1.5; } .pbody p { margin:0 0 9px; overflow-wrap:anywhere; } .pbody h5 { margin:0 0 4px; font-size:13px; display:flex; align-items:center; gap:8px; } .pbody .cau { color:var(--yellow); font-size:13px; } .pbody small { color:var(--dim); font-size:11px; }
+  .rm { font-size:10px; font-weight:700; padding:2px 8px; border-radius:999px; background:var(--card2); color:var(--dim); } .rm.g { background:var(--green-d); color:var(--green); } .rm.y { background:var(--yellow-d); color:var(--yellow); }
   .flag.burn { background:var(--green-d); color:var(--green); } .flag.burn0 { background:var(--card2, #1c1f25); color:var(--dim); }
   .burnline { margin-top:8px; padding:9px 11px; border-radius:10px; border:1px solid var(--line); font-size:13px; } .burnline.on { border-color:var(--green); } .burnline.on b { color:var(--green); } .burnline small { display:block; color:var(--dim); font-size:11px; margin-top:2px; }
   .up { color:var(--green) !important; } .down { color:var(--red) !important; }
@@ -362,6 +368,20 @@ function coinCard(c) {
       <div>TX <b>${su(tx)}</b></div>
     </div>
   </div>`;
+}
+
+// "Tentang project" di halaman Sedang bersinyal: dibuka/ditutup dengan tanda plus. Ditulis Haiku, hanya bacaan.
+const infoOpen = new Set();
+const RUMOR = { kuat: ['Rumor kuat', 'g'], sedang: ['Rumor sedang', 'y'], lemah: ['Rumor lemah', 'd'], 'tidak diketahui': ['Rumor belum jelas', 'd'] };
+function infoBox(c) {
+  const i = c.info, open = infoOpen.has(c.mint), ok = i && i.status === 'ok';
+  const [rt, rc] = RUMOR[i?.rumor] || RUMOR['tidak diketahui'];
+  const body = ok ? `<p>${esc(i.explain)}</p>
+      ${i.thesis ? `<h5>💬 Tesis Haiku <span class="rm ${rc}">${rt}</span></h5><p>${esc(i.thesis)}</p>` : ''}
+      ${i.caution ? `<p class="cau">⚠️ ${esc(i.caution)}</p>` : ''}
+      <small>Sumber: ${esc(i.sources || 'nama koin saja')} · ditulis jam ${hhmm(i.at)}. Tidak mempengaruhi label.</small>`
+    : `<p>${i ? 'Penjelasan belum berhasil dibuat, akan dicoba lagi.' : 'Haiku sedang membaca project ini. Biasanya selesai dalam 1 menit.'}</p>`;
+  return `<div class="pinfo${open ? ' on' : ''}"><button type="button" data-info="${esc(c.mint)}" aria-expanded="${open}"><span>Tentang ${esc(c.symbol || 'project')}</span>${ok && !open ? `<span class="rm ${rc}">${rt}</span>` : ''}<b>${open ? '−' : '+'}</b></button>${open ? `<div class="pbody">${body}</div>` : ''}</div>`;
 }
 
 // Chart market cap gaya pump.fun: embed GeckoTerminal (gratis) dari pool PumpSwap koin ini
@@ -801,7 +821,7 @@ async function loadNow() {
       all: '⏳ Belum ada koin lulus yang dipantau. Tunggu beberapa menit.',
     }[view];
     $('grid').classList.add('list');
-    $('grid').innerHTML = list.length ? list.map(coinCard).join('') : `<div class="empty">${emptyText}</div>`;
+    $('grid').innerHTML = list.length ? list.map((c) => coinCard(c) + (view === 'live' ? infoBox(c) : '')).join('') : `<div class="empty">${emptyText}</div>`;
   } catch (err) {
     $('updated').textContent = 'gagal memuat: ' + (err && err.message || err);
   }
@@ -827,6 +847,14 @@ $('grid').addEventListener('click', (e) => {
   }
   if (e.target.closest('[data-showmore]')) { invalidShown += 50; load(); return; }
   if (e.target.closest('a')) return;
+  const inf = e.target.closest('[data-info]');
+  if (inf) {
+    const m = inf.dataset.info;
+    infoOpen.has(m) ? infoOpen.delete(m) : infoOpen.add(m);
+    const c = coins.find((x) => x.mint === m);
+    if (c) inf.parentNode.outerHTML = infoBox(c);
+    return;
+  }
   const dead = e.target.closest('[data-dead]');
   if (dead) { window.open('https://pump.fun/coin/' + dead.dataset.dead, '_blank'); return; }
   const moreBtn = e.target.closest('[data-more]');
