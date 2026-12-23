@@ -1,7 +1,9 @@
 // Ubah paket data koin (yang sama dengan untuk Haiku) jadi daftar angka untuk juri ML.
 // Urutan FEATURES tidak boleh diubah diam-diam: model yang sudah dilatih membaca angka sesuai urutan ini.
 // Kalau daftar ini berubah, naikkan FEATURE_VERSION; model lama otomatis tidak dipakai sampai dilatih ulang.
-export const FEATURE_VERSION = 1;
+import { coinPayload } from './haiku.js';
+
+export const FEATURE_VERSION = 2; // 2: + dari_sinyal (data semua koin lulus ikut dilatih)
 
 const num = (x) => (x == null || x === '' || Number.isNaN(Number(x)) ? null : Number(x));
 const ratio = (a, b) => (num(a) == null || !num(b) ? null : num(a) / num(b));
@@ -46,13 +48,16 @@ export const FEATURES = [
   ['jumlah_sosial', (p) => (p.sosial ? ['twitter', 'telegram', 'website'].filter((k) => p.sosial[k]).length : null)],
   ['tren_1jam', (p) => (Array.isArray(p.tanda_detektor) ? (p.tanda_detektor.includes('trend1h') ? 1 : 0) : num(p.tren_1jam))],
   ['label_detektor', (p) => TIER[p.label_detektor] ?? null],
+  // 1 = koin bersinyal detektor (data lengkap termasuk holder), 0 = foto data pasar semua koin lulus (tanpa holder)
+  ['dari_sinyal', (p) => (p.dari_sinyal == null ? null : p.dari_sinyal ? 1 : 0)],
 ];
 
 export const FEATURE_NAMES = FEATURES.map(([n]) => n);
 
 // Angka yang tidak ada (null) dibiarkan null: model menanganinya sendiri (LightGBM/RF) atau diisi median (regresi logistik)
-export function toFeatures(payload) {
-  const p = payload && typeof payload === 'object' ? payload : {};
+export function toFeatures(payload, kind = null) {
+  const p = { ...(payload && typeof payload === 'object' ? payload : {}) };
+  if (kind) p.dari_sinyal = kind === 'sinyal' ? 1 : 0;
   return FEATURES.map(([, f]) => {
     try {
       const v = f(p);
@@ -61,4 +66,13 @@ export function toFeatures(payload) {
       return null;
     }
   });
+}
+
+// Paket data pasar saja untuk semua koin lulus: bentuknya sama dengan coinPayload (Haiku),
+// tapi semua bagian holder/smart money/label detektor dikosongkan, supaya juri tidak belajar dari data
+// yang hanya dimiliki sebagian koin. dari_sinyal = 0 memberi tahu juri ini foto pasar, bukan sinyal.
+export function marketPayload(m) {
+  const p = coinPayload(m, []);
+  return { ...p, holder: 'tidak dicek', holder_bermasalah: [], peringatan_holder: [], smart_money_masuk: null,
+    tanda_detektor: [], label_detektor: null, alasan_skor_detektor: [], dari_sinyal: 0 };
 }

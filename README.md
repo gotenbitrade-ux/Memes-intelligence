@@ -111,11 +111,13 @@ Haiku aktif hanya kalau `ANTHROPIC_API_KEY` diisi di Variables Railway. Pengaman
 
 Tiap koin yang bersinyal dicatat sekali di tabel `ml_samples`: paket data yang sama persis dengan yang dikirim ke Haiku, diambil saat sinyal pertama. Harganya diikuti 24 jam, dan jam pertama kali MC kena +30%, +50% (TP), -30% (SL), MC ≤ $5K, atau likuiditas dicabut ikut dicatat. Label: `tp` (TP +50% lebih dulu), `sl` (SL -30% / rug lebih dulu), `none` (24 jam tanpa keduanya). Sinyal lama yang punya ciri koin disalin sekali sebagai `backfill` (fitur lebih sedikit, urutan TP/SL perkiraan).
 
-Belum ada model yang menilai dan tidak ada keputusan yang berubah. Data: `/api/ml/samples` (juga ikut di unduhan Learning Center), jumlahnya terlihat di `/belajar`.
+Khusus 3 juri, **semua koin lulus** juga difoto sekali di tabel `ml_market` saat umurnya 20–25 menit sejak lulus, memakai data pasar DexScreener yang sudah diambil tiap menit saja (tanpa cek holder, jadi 0 panggilan RPC tambahan). Bagian holder, smart money, dan label detektor dikosongkan, dan fitur `dari_sinyal` = 0 membedakannya dari koin bersinyal. Hasilnya diikuti 24 jam dengan aturan label yang sama. Koin yang lewat 25 menit (mis. setelah restart) tidak difoto.
+
+Tidak ada keputusan yang berubah. Data: `/api/ml/samples` (juga ikut di unduhan Learning Center), jumlahnya terlihat di `/belajar`.
 
 ## 🎓 3 Juri ML (mode bayangan)
 
-Halaman `/juri`. LightGBM (bobot 50%), Random Forest (30%), dan regresi logistik (20%) menilai tiap koin baru saat sinyal pertama, dari paket data yang sama dengan Haiku. Hasilnya: peluang kena TP +50% sebelum SL -30% / rug dalam 24 jam, per juri dan gabungan. Juri yang tidak sepakat ditandai **ragu**.
+Halaman `/juri`. LightGBM (bobot 50%), Random Forest (30%), dan regresi logistik (20%) menilai tiap koin baru saat sinyal pertama, dari paket data yang sama dengan Haiku. Hasilnya: peluang kena TP +50% sebelum SL -30% / rug dalam 24 jam, per juri dan gabungan. Juri yang tidak sepakat ditandai **ragu**. Foto data pasar semua koin lulus juga dinilai, dicatat di tabel terpisah (`ml_predictions_lulus`), dan skornya ditampilkan terpisah dari skor koin bersinyal.
 
 **Belum dipakai**: tidak membeli, tidak mengubah label detektor/Haiku, tidak mengirim Telegram. Penilaian dikunci saat dibuat lalu dicocokkan dengan hasil 24 jam, jadi skornya jujur.
 

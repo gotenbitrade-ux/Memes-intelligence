@@ -5,7 +5,7 @@
 //   lalu dicocokkan dengan hasil 24 jam. Penilaian dibuat SEBELUM hasilnya diketahui, jadi skornya jujur.
 // - BELUM DIPAKAI: tidak membeli, tidak mengubah label detektor/Haiku, tidak mengirim Telegram.
 import { FEATURE_NAMES, FEATURE_VERSION, toFeatures } from './ml-features.js';
-import { mlLabel } from './ml-data.js';
+import { KINDS, createMlData, mlLabel } from './ml-data.js';
 
 export const WEIGHTS = { lgbm: 0.5, rf: 0.3, lr: 0.2 };
 export const BUY_PROB = 0.6; // gabungan >= 60% dan tidak ragu = "akan beli" (kalau nanti diaktifkan)
@@ -84,7 +84,11 @@ export function checkModel(model) {
   return null;
 }
 
+const PRED = { sinyal: 'ml_predictions', lulus: 'ml_predictions_lulus' };
+
 export function createMlJury(db) {
+  // tabel hasil (ml_samples / ml_market) harus ada sebelum di-join
+  createMlData(db); createMlData(db, { kind: 'lulus' });
   db.exec(`
     CREATE TABLE IF NOT EXISTS ml_models (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -95,6 +99,15 @@ export function createMlJury(db) {
     );
     -- Penilaian bayangan: satu per koin, dibuat saat sinyal pertama, sebelum hasilnya diketahui
     CREATE TABLE IF NOT EXISTS ml_predictions (
+      mint TEXT PRIMARY KEY,
+      symbol TEXT,
+      at INTEGER,
+      model_id INTEGER,
+      p_lgbm REAL, p_rf REAL, p_lr REAL, p_combo REAL, spread REAL,
+      ragu INTEGER, buy INTEGER
+    );
+    -- Penilaian bayangan untuk SEMUA koin lulus (data pasar saja, umur ~20 menit)
+    CREATE TABLE IF NOT EXISTS ml_predictions_lulus (
       mint TEXT PRIMARY KEY,
       symbol TEXT,
       at INTEGER,
@@ -126,7 +139,7 @@ export function createMlJury(db) {
     saveModel(model, now = Date.now()) {
       const err = checkModel(model);
       if (err) return { error: err };
-      const meta = { holdout: model.holdout || null, versions: model.versions || null, trained_at: model.trained_at || null, label: model.label || null };
+      const meta = { holdout: model.holdout || null, holdout_sinyal: model.holdout_sinyal || null, rows_sinyal: model.rows_sinyal ?? null, versions: model.versions || null, trained_at: model.trained_at || null, label: model.label || null };
       const id = Number(db.prepare('INSERT INTO ml_models (created_at, trained_rows, positives, meta_json, model_json) VALUES (?, ?, ?, ?, ?)')
         .run(now, model.rows || 0, model.positives || 0, JSON.stringify(meta), JSON.stringify(model)).lastInsertRowid);
       // Simpan 30 versi terakhir saja (penilaian lama tetap tercatat dengan nomor versinya)
@@ -141,26 +154,28 @@ export function createMlJury(db) {
       return { id: c.id, created_at: c.row.created_at, trained_rows: c.row.trained_rows, positives: c.row.positives, ...meta };
     },
     // Nilai satu koin saat sinyal pertama. Tidak melakukan apa-apa kalau belum ada model.
-    judge(mint, symbol, payload, now = Date.now()) {
+    // kind 'sinyal' = koin bersinyal detektor, 'lulus' = foto data pasar semua koin lulus (dinilai dan diskor terpisah)
+    judge(mint, symbol, payload, now = Date.now(), kind = 'sinyal') {
       const c = loadLatest();
       if (!c) return null;
-      if (db.prepare('SELECT 1 FROM ml_predictions WHERE mint = ?').get(mint)) return null;
-      const p = predict(c.model, toFeatures(payload));
+      const P = PRED[kind];
+      if (db.prepare(`SELECT 1 FROM ${P} WHERE mint = ?`).get(mint)) return null;
+      const p = predict(c.model, toFeatures(payload, kind));
       if (!p) return null;
-      db.prepare(`INSERT OR IGNORE INTO ml_predictions (mint, symbol, at, model_id, p_lgbm, p_rf, p_lr, p_combo, spread, ragu, buy)
+      db.prepare(`INSERT OR IGNORE INTO ${P} (mint, symbol, at, model_id, p_lgbm, p_rf, p_lr, p_combo, spread, ragu, buy)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(mint, String(symbol || '').slice(0, 20), now, c.id,
         p.lgbm ?? null, p.rf ?? null, p.lr ?? null, p.combo, p.spread, p.ragu ? 1 : 0, p.buy ? 1 : 0);
       return p;
     },
     // Penilaian bayangan + hasil 24 jam (dari ml_samples)
-    predictions({ limit = 200, now = Date.now() } = {}) {
+    predictions({ limit = 200, now = Date.now(), kind = 'sinyal' } = {}) {
       return db.prepare(`SELECT p.*, s.mcap, s.sampled_at, s.tp50_at, s.sl30_at, s.rug5k_at, s.rugged_at, s.peak_mcap, s.low_mcap
-          FROM ml_predictions p LEFT JOIN ml_samples s ON s.mint = p.mint ORDER BY p.at DESC LIMIT ?`).all(limit)
+          FROM ${PRED[kind]} p LEFT JOIN ${KINDS[kind]} s ON s.mint = p.mint ORDER BY p.at DESC LIMIT ?`).all(limit)
         .map((r) => ({ ...r, label: r.sampled_at ? mlLabel(r, now) : 'open', max_mult: r.mcap ? r.peak_mcap / r.mcap : null }));
     },
     // Skor sementara: hanya penilaian yang hasilnya sudah jelas
-    score(now = Date.now()) {
-      const rows = this.predictions({ limit: 100000, now }).filter((r) => r.label !== 'open');
+    score(now = Date.now(), kind = 'sinyal') {
+      const rows = this.predictions({ limit: 100000, now, kind }).filter((r) => r.label !== 'open');
       const one = (k) => {
         const list = rows.filter((r) => isNum(r[k]));
         const right = list.filter((r) => (r[k] >= 0.5) === (r.label === 'tp')).length;

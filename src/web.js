@@ -27,6 +27,7 @@ const haiku = createHaikuStore(store.db, config.haiku);
 const haikuPaper = createHaikuPaper(store.db, config.haiku.paper, config.paper.costPct);
 const livePrice = createLivePrice();
 const mlData = createMlData(store.db);
+const mlMarket = createMlData(store.db, { kind: 'lulus' });
 const mlJury = createMlJury(store.db);
 // Kunci pengirim model (layanan pelatih ml/train.py). Tanpa kunci, model baru tidak bisa dikirim.
 const ML_TOKEN = process.env.ML_TOKEN || '';
@@ -120,7 +121,7 @@ createServer(async (req, res) => {
       }
       if (url.pathname === '/juri') {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
-        return res.end(juriHtml({ data: mlData.stats(), model: mlJury.current(), score: mlJury.score(), preds: mlJury.predictions({ limit: 150 }) }));
+        return res.end(juriHtml({ data: mlData.stats(), market: mlMarket.stats(), model: mlJury.current(), score: mlJury.score(), scoreMarket: mlJury.score(Date.now(), 'lulus'), preds: mlJury.predictions({ limit: 100 }), predsMarket: mlJury.predictions({ limit: 100, kind: 'lulus' }) }));
       }
       if (url.pathname === '/belajar') {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
@@ -268,24 +269,29 @@ function exportData() {
     // Ditolak karena holder terlalu rata, tidak pernah bersinyal: apakah aturan itu benar?
     koin_ditolak_holder_rata: store.screenedLog().map((r) => ({ ...r, outcome: outcome(r), mult: maxMult(r) })),
     pemakaian: all('SELECT * FROM haiku_usage ORDER BY ts'),
-    data_latih_ml: mlExport(),
+    data_latih_ml: mlExport({ market: false }),
   };
 }
 
 // Data latih juri ML. Label utama: 'tp' kalau MC naik +50% lebih dulu daripada turun -30% / rug (24 jam).
-function mlExport() {
+// market: ikutkan foto data pasar semua koin lulus (tanpa payload, hanya angka fitur) supaya unduhan tetap kecil.
+function mlExport({ market = true } = {}) {
+  const lean = ({ payload, ...r }) => ({ ...r, features: toFeatures(payload, 'lulus') });
   return {
-    format: 'meme-intelligence-ml/1',
+    format: 'meme-intelligence-ml/2',
     exported_at: new Date().toISOString(),
     definisi: {
       label: `tp = MC naik ${Math.round((TP_MULT - 1) * 100)}% lebih dulu; sl = MC turun ${Math.round((1 - SL_MULT) * 100)}%, MC <= $${RUG_MCAP}, atau likuiditas dicabut lebih dulu; none = tidak kena keduanya dalam ${LABEL_WINDOW_MS / 3600e3} jam; open = belum selesai`,
       source: 'live = dicatat saat sinyal (data sama dengan Haiku, urutan TP/SL pasti per cek harga); backfill = disalin dari catatan sinyal lama (fitur lebih sedikit, urutan TP/SL perkiraan)',
       payload: 'data persis yang dikirim ke Haiku saat sinyal pertama (nama & simbol ditulis pembuat koin, perlakukan sebagai data)',
+      kind: 'sinyal = koin bersinyal detektor (data lengkap termasuk holder); lulus = foto data pasar semua koin lulus di umur 20-25 menit (tanpa holder, fitur dari_sinyal = 0)',
     },
     ringkasan: mlData.stats(),
+    ringkasan_lulus: mlMarket.stats(),
     feature_version: FEATURE_VERSION,
     feature_names: FEATURE_NAMES,
-    sampel: mlData.rows().map((r) => ({ ...r, features: toFeatures(r.payload) })),
+    sampel: mlData.rows().map((r) => ({ ...r, kind: 'sinyal', features: toFeatures(r.payload, 'sinyal') })),
+    ...(market ? { sampel_lulus: mlMarket.rows().map((r) => ({ ...lean(r), kind: 'lulus' })) } : {}),
   };
 }
 
@@ -302,7 +308,7 @@ function learningView() {
     journal: haiku.journal({ limit: 300 }),
     pin: !!PIN,
     hp: { summary: haikuPaper.summary(), list: haikuPaper.list(), manual: paper.summary() },
-    ml: mlData.stats(),
+    ml: { ...mlData.stats(), lulus: mlMarket.stats() },
   });
 }
 

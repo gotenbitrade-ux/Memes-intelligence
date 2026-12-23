@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { predict, checkModel, createMlJury } from '../src/ml-jury.js';
 import { createMlData } from '../src/ml-data.js';
-import { FEATURE_NAMES, FEATURE_VERSION, toFeatures } from '../src/ml-features.js';
+import { FEATURE_NAMES, FEATURE_VERSION, toFeatures, marketPayload } from '../src/ml-features.js';
 import { juriHtml } from '../src/ml-page.js';
 
 const n = FEATURE_NAMES.length;
@@ -55,7 +55,7 @@ test('juri bayangan: menilai sekali saat sinyal, dinilai setelah hasil jelas, ta
   const jury = createMlJury(db);
   const payload = { umur_sejak_lulus_menit: 20, mc_usd: 100000 };
   assert.equal(jury.judge('Apump', 'A', payload, 1000), null); // belum ada model
-  assert.equal(jury.saveModel(model({ feature_version: 2 })).error !== undefined, true);
+  assert.equal(jury.saveModel(model({ feature_version: FEATURE_VERSION + 1 })).error !== undefined, true);
   assert.equal(jury.saveModel(model()).ok, true);
   ml.record({ mint: 'Apump', symbol: 'A', marketCapUsd: 100000, signalAt: 1000 }, payload, 1000);
   const p = jury.judge('Apump', 'A', payload, 1000);
@@ -69,6 +69,42 @@ test('juri bayangan: menilai sekali saat sinyal, dinilai setelah hasil jelas, ta
   const html = juriHtml({ data: ml.stats(4000), model: jury.current(), score: s, preds: jury.predictions({ now: 4000 }) });
   assert.match(html, /BELUM DIPAKAI/);
   assert.match(html, /TP \+50%/);
+});
+
+test('semua koin lulus: foto data pasar umur 20-25 menit, dinilai dan diskor terpisah dari sinyal', () => {
+  const db = new DatabaseSync(':memory:');
+  const sig = createMlData(db);
+  const mkt = createMlData(db, { kind: 'lulus' });
+  const jury = createMlJury(db);
+  jury.saveModel(model());
+  const now = Date.now();
+  const coin = (mins) => ({ mint: 'Bpump', symbol: 'B', marketCapUsd: 50000, graduatedAt: now - mins * 60000, liquidityUsd: 15000,
+    holders: { top10Pct: 30, devPct: 5 }, holderBad: ['x'], detectorTier: 'kuat', signalAt: now });
+  assert.equal(mkt.wants(coin(10), now), false); // terlalu muda: belum dicatat, tetap ditunggu
+  assert.equal(mkt.wants(coin(22), now), true);
+  const payload = marketPayload(coin(22));
+  assert.equal(payload.holder, 'tidak dicek');
+  assert.equal(payload.label_detektor, null);
+  assert.equal(payload.dari_sinyal, 0);
+  const f = Object.fromEntries(FEATURE_NAMES.map((k, i) => [k, toFeatures(payload, 'lulus')[i]]));
+  assert.equal(f.top10_pct, null);
+  assert.equal(f.dari_sinyal, 0);
+  assert.equal(f.umur_menit, 22);
+  assert.equal(toFeatures({}, 'sinyal')[FEATURE_NAMES.indexOf('dari_sinyal')], 1);
+  assert.equal(mkt.record(coin(22), payload, now), true);
+  assert.equal(mkt.wants(coin(23), now), false); // sekali saja
+  assert.ok(jury.judge('Bpump', 'B', payload, now, 'lulus'));
+  assert.equal(sig.has('Bpump'), false); // tidak tercampur dengan data sinyal
+  mkt.track('Bpump', 30000, false, now + 60000); // SL -30%
+  assert.equal(jury.score(now + 120000, 'lulus').graded, 1);
+  assert.equal(jury.score(now + 120000).graded, 0);
+  // koin yang sudah lewat 25 menit (mis. setelah restart) tidak difoto
+  const old = { ...coin(40), mint: 'Cpump' };
+  assert.equal(mkt.wants(old, now), false);
+  const html = juriHtml({ data: sig.stats(now), market: mkt.stats(now + 120000), model: jury.current(), score: jury.score(now),
+    scoreMarket: jury.score(now + 120000, 'lulus'), preds: [], predsMarket: jury.predictions({ kind: 'lulus', now: now + 120000 }) });
+  assert.match(html, /Semua koin lulus/);
+  assert.match(html, /SL \/ rug/);
 });
 
 test('fitur: nilai kosong tetap kosong, rasio dihitung', () => {

@@ -13,6 +13,10 @@ export const WIN30_MULT = 1.3; // "berhasil" versi evaluasi harian
 export const SL_MULT = 0.7; // SL -30%
 export const RUG_MCAP = 5000; // MC <= $5K dihitung rug
 export const FRESH_MS = 3 * 60e3; // sinyal dianggap baru selama 3 menit
+// Foto data pasar SEMUA koin lulus (khusus 3 juri): sekali, di umur 20-25 menit sejak lulus (mendekati umur kebanyakan sinyal)
+export const MARKET_AGE_MIN = 20;
+export const MARKET_AGE_MAX = 25;
+export const KINDS = { sinyal: 'ml_samples', lulus: 'ml_market' };
 
 // Hasil satu sampel dari jam-jam batas yang tercatat.
 // label: 'tp' (TP +50% lebih dulu), 'sl' (SL -30% atau rug lebih dulu), 'none' (24 jam tanpa keduanya),
@@ -24,9 +28,13 @@ export function mlLabel(r, now = Date.now()) {
   return tpAt < slAt ? 'tp' : 'sl';
 }
 
-export function createMlData(db) {
+// kind 'sinyal' = koin yang bersinyal (data sama dengan Haiku, termasuk holder) -> tabel ml_samples
+// kind 'lulus'  = semua koin lulus, data pasar saja (tanpa RPC)                  -> tabel ml_market
+export function createMlData(db, { kind = 'sinyal' } = {}) {
+  const T = KINDS[kind];
+  if (!T) throw new Error('jenis data latih tidak dikenal: ' + kind);
   db.exec(`
-    CREATE TABLE IF NOT EXISTS ml_samples (
+    CREATE TABLE IF NOT EXISTS ${T} (
       mint TEXT PRIMARY KEY,
       symbol TEXT,
       sampled_at INTEGER,        -- jam sinyal pertama (saat data diambil)
@@ -42,14 +50,14 @@ export function createMlData(db) {
       rug5k_at INTEGER,          -- pertama kali MC <= $5K
       rugged_at INTEGER          -- likuiditas dicabut
     );
-    CREATE INDEX IF NOT EXISTS idx_ml_sampled ON ml_samples(sampled_at);
+    CREATE INDEX IF NOT EXISTS idx_${T}_sampled ON ${T}(sampled_at);
   `);
 
-  const insert = db.prepare(`INSERT OR IGNORE INTO ml_samples (mint, symbol, sampled_at, source, detector_level, detector_tier, mcap, payload_json,
+  const insert = db.prepare(`INSERT OR IGNORE INTO ${T} (mint, symbol, sampled_at, source, detector_level, detector_tier, mcap, payload_json,
       peak_mcap, peak_at, low_mcap, low_at, last_mcap, last_at)
     VALUES (:mint, :symbol, :now, 'live', :level, :tier, :mcap, :payload, :mcap, :now, :mcap, :now, :mcap, :now)`);
   // Hanya dalam 24 jam sejak sinyal; jam batas hanya diisi sekali (yang pertama)
-  const track = db.prepare(`UPDATE ml_samples SET
+  const track = db.prepare(`UPDATE ${T} SET
       peak_at = CASE WHEN :mcap > peak_mcap THEN :now ELSE peak_at END, peak_mcap = MAX(peak_mcap, :mcap),
       low_at = CASE WHEN :mcap < low_mcap THEN :now ELSE low_at END, low_mcap = MIN(low_mcap, :mcap),
       last_mcap = :mcap, last_at = :now,
@@ -59,16 +67,16 @@ export function createMlData(db) {
       rug5k_at = COALESCE(rug5k_at, CASE WHEN :mcap <= ${RUG_MCAP} THEN :now END),
       rugged_at = COALESCE(rugged_at, CASE WHEN :rugged = 1 THEN :now END)
     WHERE mint = :mint AND source = 'live' AND :now - sampled_at <= ${LABEL_WINDOW_MS}`);
-  const has = db.prepare('SELECT 1 FROM ml_samples WHERE mint = ?');
+  const has = db.prepare(`SELECT 1 FROM ${T} WHERE mint = ?`);
   const known = new Set(); // cache supaya cek "sudah dicatat?" tidak ke database tiap menit
   // Setelah restart: sampel live yang masih dalam 24 jam tetap diikuti harganya
-  for (const r of db.prepare("SELECT mint FROM ml_samples WHERE source = 'live' AND sampled_at >= ?").all(Date.now() - LABEL_WINDOW_MS)) known.add(r.mint);
+  for (const r of db.prepare(`SELECT mint FROM ${T} WHERE source = 'live' AND sampled_at >= ?`).all(Date.now() - LABEL_WINDOW_MS)) known.add(r.mint);
 
   // Sinyal lama (sebelum tabel ini ada) disalin sekali dari signal_log yang punya ciri koin.
   // Urutan TP/SL di sini hanya perkiraan (dari jam puncak vs jam terendah), jadi ditandai source = backfill.
   const backfill = () => {
     const hasSig = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'signal_log'").get();
-    if (!hasSig) return 0;
+    if (!hasSig || kind !== 'sinyal') return 0;
     return db.prepare(`INSERT OR IGNORE INTO ml_samples (mint, symbol, sampled_at, source, detector_level, detector_tier, mcap, payload_json,
         peak_mcap, peak_at, low_mcap, low_at, last_mcap, last_at, tp30_at, tp50_at, sl30_at, rug5k_at, rugged_at)
       SELECT mint, symbol, signal_at, 'backfill', level, tier, signal_mcap,
@@ -90,6 +98,7 @@ export function createMlData(db) {
 
   return {
     db,
+    kind,
     backfill,
     has(mint) {
       if (known.has(mint)) return true;
@@ -100,6 +109,12 @@ export function createMlData(db) {
     // Perlu dicatat sekarang? Sinyal lama (sebelum restart/deploy) ditandai sudah ditangani supaya tidak dicek tiap menit.
     wants(m, now = Date.now()) {
       if (this.has(m.mint)) return false;
+      if (kind === 'lulus') {
+        // Umur 20-25 menit sejak lulus. Lewat dari itu (mis. setelah restart) tidak dicatat, supaya fotonya seragam.
+        const age = m.graduatedAt ? (now - m.graduatedAt) / 60000 : null;
+        if (age == null || age > MARKET_AGE_MAX) { known.add(m.mint); return false; }
+        return age >= MARKET_AGE_MIN;
+      }
       if (!m.signalAt || now - m.signalAt > FRESH_MS) { known.add(m.mint); return false; }
       return true;
     },
@@ -107,7 +122,7 @@ export function createMlData(db) {
     // dengan data yang sudah basi.
     record(m, payload, now = Date.now()) {
       if (!(m.marketCapUsd > 0) || this.has(m.mint)) return false;
-      if (!m.signalAt || now - m.signalAt > FRESH_MS) return false;
+      if (kind === 'sinyal' && (!m.signalAt || now - m.signalAt > FRESH_MS)) return false;
       const ok = insert.run({
         mint: m.mint, symbol: String(m.symbol || '').slice(0, 20), now,
         level: m.signalLevel || m.status || null, tier: m.detectorTier || m.tier || null,
@@ -126,9 +141,9 @@ export function createMlData(db) {
       // Label Haiku ikut sebagai pembanding (kalau tabel Haiku ada)
       const withHaiku = db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE type = 'table' AND name IN ('haiku_journal', 'haiku_rejudge')").get().n === 2;
       const sql = withHaiku
-        ? `SELECT s.*, j.verdict AS haiku_verdict, r.verdict AS haiku_rejudge FROM ml_samples s
+        ? `SELECT s.*, j.verdict AS haiku_verdict, r.verdict AS haiku_rejudge FROM ${T} s
             LEFT JOIN haiku_journal j ON j.mint = s.mint LEFT JOIN haiku_rejudge r ON r.mint = s.mint ORDER BY s.sampled_at`
-        : 'SELECT s.*, NULL AS haiku_verdict, NULL AS haiku_rejudge FROM ml_samples s ORDER BY s.sampled_at';
+        : `SELECT s.*, NULL AS haiku_verdict, NULL AS haiku_rejudge FROM ${T} s ORDER BY s.sampled_at`;
       return db.prepare(sql).all().map((r) => {
         let payload = null;
         try { payload = JSON.parse(r.payload_json || 'null'); } catch {}
@@ -148,7 +163,7 @@ export function createMlData(db) {
     // Ringkas: berapa sampel, berapa sudah berlabel, berapa TP vs SL
     stats(now = Date.now()) {
       const s = { total: 0, live: 0, backfill: 0, tp: 0, sl: 0, none: 0, open: 0, liveLabeled: 0 };
-      for (const r of db.prepare('SELECT source, sampled_at, tp50_at, sl30_at, rugged_at, rug5k_at FROM ml_samples').all()) {
+      for (const r of db.prepare(`SELECT source, sampled_at, tp50_at, sl30_at, rugged_at, rug5k_at FROM ${T}`).all()) {
         s.total++;
         s[r.source === 'live' ? 'live' : 'backfill']++;
         const l = mlLabel(r, now);

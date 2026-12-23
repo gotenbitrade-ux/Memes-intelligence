@@ -42,13 +42,15 @@ function predRows(preds) {
   }).join('')}</table></div>`;
 }
 
-export function juriHtml({ data, model, score, preds }) {
-  const labeled = data.tp + data.sl + data.none;
+export function juriHtml({ data, market = null, model, score, scoreMarket = null, preds, predsMarket = [] }) {
+  const labeledSig = data.tp + data.sl + data.none;
+  const labeledMkt = market ? market.tp + market.sl + market.none : 0;
+  const labeled = labeledSig + labeledMkt;
   const goal = TARGET_ROWS[0];
   const progress = Math.min(100, Math.round((labeled / goal) * 100));
   const h = model?.holdout || null;
   const ho = h && h.n
-    ? `<p class="note">Uji model terakhir di ${h.n} koin terbaru yang disisihkan (tidak ikut dilatih): ${['lgbm', 'rf', 'lr', 'combo'].filter((k) => h[k]).map((k) => `${NAMES[k]} ${pct(h[k].acc)}`).join(' · ')}. Angka ini kecil sampelnya, jadi masih goyang.</p>`
+    ? `<p class="note">Uji model terakhir di ${h.n} koin terbaru yang disisihkan (tidak ikut dilatih): ${['lgbm', 'rf', 'lr', 'combo'].filter((k) => h[k]).map((k) => `${NAMES[k]} ${pct(h[k].acc)}`).join(' · ')}. Angka ini kecil sampelnya, jadi masih goyang.</p>${model.holdout_sinyal?.n ? `<p class="note">Khusus ${model.holdout_sinyal.n} koin bersinyal di bagian uji: ${['lgbm', 'rf', 'lr', 'combo'].filter((k) => model.holdout_sinyal[k]).map((k) => `${NAMES[k]} ${pct(model.holdout_sinyal[k].acc)}`).join(' · ')}.</p>` : ''}`
     : '';
   const modelLine = model
     ? `<div class="mini"><div><span>Versi model</span><b>#${model.id}</b></div><div><span>Dilatih</span><b>${when(model.created_at)} WIB</b></div><div><span>Dari data</span><b>${model.trained_rows}</b> <small class="d">${model.positives} kena TP</small></div></div>${ho}`
@@ -90,27 +92,39 @@ export function juriHtml({ data, model, score, preds }) {
 <section>
   <h2>📦 Status belajar</h2>
   <div class="bar"><i style="width:${progress}%"></i></div>
-  <p class="note"><b>${labeled}</b> koin sudah punya hasil dari target ${TARGET_ROWS[0]}–${TARGET_ROWS[1]} (${data.live} dicatat langsung, ${data.backfill} salinan sinyal lama). TP +50% dulu: <b class="g">${data.tp}</b> · SL -30% / rug dulu: <b class="r">${data.sl}</b> · tidak kena keduanya: ${data.none} · masih berjalan: ${data.open}.</p>
+  <p class="note"><b>${labeled}</b> catatan sudah punya hasil dari target ${TARGET_ROWS[0]}–${TARGET_ROWS[1]}.</p>
+  <p class="note"><b>Sinyal detektor</b> (data lengkap): ${labeledSig} berhasil dinilai hasilnya (${data.live} dicatat langsung, ${data.backfill} salinan sinyal lama). TP +50% dulu <b class="g">${data.tp}</b> · SL -30% / rug dulu <b class="r">${data.sl}</b> · tidak kena ${data.none} · berjalan ${data.open}.</p>
+  ${market ? `<p class="note"><b>Semua koin lulus</b> (data pasar saja, difoto di umur 20–25 menit): ${labeledMkt} sudah ada hasil dari ${market.total}. TP +50% dulu <b class="g">${market.tp}</b> · SL -30% / rug dulu <b class="r">${market.sl}</b> · tidak kena ${market.none} · berjalan ${market.open}.</p>` : ''}
   ${modelLine}
 </section>
 
 <section>
-  <h2>📊 Skor sementara <small>penilaian dibuat sebelum hasilnya diketahui</small></h2>
+  <h2>📊 Skor sementara: koin bersinyal detektor <small>penilaian dibuat sebelum hasilnya diketahui</small></h2>
   ${scoreTiles(score)}
 </section>
+${scoreMarket ? `<section>
+  <h2>📊 Skor sementara: semua koin lulus <small>data pasar saja</small></h2>
+  ${scoreTiles(scoreMarket)}
+  <p class="note">Skor ini dipisah karena koin lulus kebanyakan gagal, jadi menebak "gagal" saja sudah sering benar. Yang paling penting tetap skor koin bersinyal di atas.</p>
+</section>` : ''}
 
 <section>
-  <h2>🪙 Nilai bayangan tiap koin <small>peluang kena TP +50% sebelum SL -30% dalam 24 jam</small></h2>
+  <h2>🪙 Nilai bayangan koin bersinyal <small>peluang kena TP +50% sebelum SL -30% dalam 24 jam</small></h2>
   ${predRows(preds)}
   <p class="note">Gabungan = LightGBM ${pct(WEIGHTS.lgbm)} + Random Forest ${pct(WEIGHTS.rf)} + regresi logistik ${pct(WEIGHTS.lr)}. <span class="pill y">ragu</span> = juri tidak sepakat (ada yang di atas dan di bawah 50%, atau selisihnya ≥ ${pct(RAGU_SPREAD)}).</p>
 </section>
 
 <section>
+  <h2>🌊 Nilai bayangan semua koin lulus <small>umur 20–25 menit, data pasar saja</small></h2>
+  ${predRows(predsMarket)}
+</section>
+
+<section>
   <h2>🧭 Cara kerjanya</h2>
   <ol class="steps">
-    <li><b>Mencatat.</b> Tiap koin yang bersinyal dicatat sekali dengan data yang sama persis dengan yang dikirim ke Haiku, lalu diikuti 24 jam: kena TP +50% dulu, SL -30% / rug dulu, atau tidak kena keduanya.</li>
+    <li><b>Mencatat.</b> Tiap koin yang bersinyal dicatat sekali dengan data yang sama persis dengan yang dikirim ke Haiku. Selain itu, semua koin lulus difoto sekali di umur 20–25 menit memakai data pasar saja (tanpa cek holder, jadi tidak memakai kuota RPC). Semuanya diikuti 24 jam: kena TP +50% dulu, SL -30% / rug dulu, atau tidak kena keduanya.</li>
     <li><b>Belajar tiap malam.</b> Pukul 03.00 WIB layanan pelatih terpisah membaca semua catatan, melatih ulang ketiga juri dari nol, menguji mereka di koin terbaru yang disisihkan, lalu mengirim model baru ke web.</li>
-    <li><b>Menilai.</b> Koin baru dinilai ketiganya saat sinyal pertama. Nilai itu dikunci, lalu dicocokkan dengan hasilnya. Inilah skor yang jujur, karena juri belum pernah melihat koin itu.</li>
+    <li><b>Menilai.</b> Koin bersinyal dinilai ketiganya saat sinyal pertama, dan semua koin lulus dinilai saat difoto. Nilai itu dikunci, lalu dicocokkan dengan hasilnya. Inilah skor yang jujur, karena juri belum pernah melihat koin itu.</li>
     <li><b>Dipakai nanti.</b> Paper trade juri baru dinyalakan setelah datanya sekitar ${TARGET_ROWS[0]}–${TARGET_ROWS[1]} koin dan skornya terbukti lebih baik dari menebak. Keputusan itu tetap di tanganmu.</li>
   </ol>
   <p class="note">Data: <a href="/api/ml/samples">/api/ml/samples</a></p>

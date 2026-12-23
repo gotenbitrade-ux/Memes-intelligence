@@ -1,7 +1,7 @@
 """PELATIH 3 JURI ML (mode bayangan) untuk MEME INTELLIGENCE.
 
 Jalan sebagai cron di Railway tiap malam, lalu berhenti sendiri:
-1. Ambil data latih dari web: GET {SITE_URL}/api/ml/samples (paket data saat sinyal + hasil 24 jam).
+1. Ambil data latih dari web: GET {SITE_URL}/api/ml/samples (paket data saat sinyal, foto data pasar semua koin lulus, dan hasil 24 jam).
 2. Pakai hanya koin yang hasilnya sudah jelas. Target: 1 = kena TP +50% sebelum SL -30% / rug dalam 24 jam.
 3. Uji jujur: latih di 75% koin terlama, uji di 25% koin terbaru (tidak ikut dilatih).
 4. Latih ulang ketiganya dari SEMUA data, lalu kirim model ke web: POST {SITE_URL}/api/ml/models (kunci ML_TOKEN).
@@ -59,7 +59,9 @@ def http(url, data=None, token=None, timeout=120):
 
 
 def dataset(d):
-    rows = [r for r in d["sampel"] if r.get("label") in ("tp", "sl", "none")]
+    # sampel = koin bersinyal (data lengkap), sampel_lulus = foto data pasar semua koin lulus (fitur dari_sinyal membedakan)
+    allrows = list(d["sampel"]) + list(d.get("sampel_lulus") or [])
+    rows = [r for r in allrows if r.get("label") in ("tp", "sl", "none")]
     rows.sort(key=lambda r: r["sampled_at"])
     X = np.array([[np.nan if v is None else float(v) for v in r["features"]] for r in rows], dtype=float).reshape(len(rows), len(d["feature_names"]))
     y = np.array([1 if r["label"] == "tp" else 0 for r in rows], dtype=int)
@@ -205,7 +207,8 @@ def main():
     d = http(site + "/api/ml/samples")
     rows, X, y = dataset(d)
     pos = int(y.sum())
-    log(f"data: {len(rows)} koin berhasil diberi hasil, {pos} kena TP, fitur {X.shape[1]} (versi {d['feature_version']})")
+    sig = np.array([r.get("kind", "sinyal") == "sinyal" for r in rows], dtype=bool)
+    log(f"data: {len(rows)} catatan sudah ada hasil ({int(sig.sum())} sinyal, {int((~sig).sum())} semua koin lulus), {pos} kena TP, fitur {X.shape[1]} (versi {d['feature_version']})")
     if len(rows) < MIN_ROWS or pos < 3 or len(rows) - pos < 3:
         log(f"belum cukup (minimal {MIN_ROWS} koin dan masing-masing hasil minimal 3). Tidak ada model baru.")
         return 0
@@ -213,17 +216,24 @@ def main():
     # Uji jujur: 25% koin terbaru disisihkan
     cut = max(1, min(len(rows) - 10, int(len(rows) * 0.75)))
     holdout = None
+    holdout_sinyal = None
     if len(rows) - cut >= 10 and 0 < y[:cut].sum() < cut:
         tm = fit_all(X[:cut], y[:cut])
         p = proba_all(tm, X[cut:])
         p["combo"] = combo(p)
         holdout = score(p, y[cut:])
-        log("uji di koin terbaru:", json.dumps(holdout))
+        log("uji di catatan terbaru:", json.dumps(holdout))
+        # Yang paling penting: skor khusus koin bersinyal detektor di bagian uji
+        m = sig[cut:]
+        if m.sum() >= 5:
+            holdout_sinyal = score({k: v[m] for k, v in p.items()}, y[cut:][m])
+            log("uji khusus koin bersinyal:", json.dumps(holdout_sinyal))
 
     models = fit_all(X, y)
     p_all = proba_all(models, X)
     # Contoh pemeriksaan: web harus menghitung angka yang sama persis
-    idx = sorted(set(list(range(min(10, len(rows)))) + list(np.argsort(-np.isnan(X).sum(axis=1))[:10])))
+    idx = sorted(set(list(range(min(10, len(rows)))) + list(np.argsort(-np.isnan(X).sum(axis=1))[:10])
+                     + [int(i) for i in np.where(~sig)[0][:5]]))
     checks = [{"x": [None if math.isnan(v) else float(v) for v in X[i]],
                "lgbm": float(p_all["lgbm"][i]), "rf": float(p_all["rf"][i]), "lr": float(p_all["lr"][i])} for i in idx]
     model = {
@@ -233,6 +243,8 @@ def main():
         "rows": len(rows), "positives": pos,
         "label": "1 = MC naik +50% lebih dulu daripada turun -30% / rug dalam 24 jam",
         "holdout": holdout,
+        "holdout_sinyal": holdout_sinyal,
+        "rows_sinyal": int(sig.sum()),
         "versions": {"lightgbm": lgb.__version__, "sklearn": sklearn.__version__, "numpy": np.__version__},
         "lgbm": export_lgbm(models["lgbm"]),
         "rf": export_rf(models["rf"]),

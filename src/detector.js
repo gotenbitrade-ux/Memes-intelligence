@@ -27,6 +27,7 @@ import { createHaikuPaper } from './haiku-paper.js';
 import { createMlData } from './ml-data.js';
 import { createMlJury } from './ml-jury.js';
 import { coinPayload } from './haiku.js';
+import { marketPayload } from './ml-features.js';
 
 const store = openDb(config.dbPath);
 const tracker = createTracker(config);
@@ -52,6 +53,7 @@ const judge = createJudge({
 });
 // Data latih juri ML: hanya mencatat (paket data sama dengan Haiku + hasil 24 jam), tidak mengubah keputusan apa pun
 const mlData = createMlData(store.db);
+const mlMarket = createMlData(store.db, { kind: 'lulus' }); // foto data pasar SEMUA koin lulus, khusus 3 juri (tanpa RPC)
 const mlJury = createMlJury(store.db); // 3 juri mode bayangan: hanya menilai dan mencatat
 try {
   const n = mlData.backfill();
@@ -171,7 +173,20 @@ async function poll() {
         if (snap.rugged && store.markRug(mint)) log(`[RUG] ${snap.symbol} ${mint} likuiditas dicabut`);
         store.trackScreened(mint, snap.marketCapUsd, snap.rugged);
         mlData.track(mint, snap.marketCapUsd, snap.rugged);
+        mlMarket.track(mint, snap.marketCapUsd, snap.rugged);
         const c = tracker.onSnapshot(mint, snap);
+        if (c) {
+          // 3 juri juga menilai semua koin lulus di umur ~20 menit, dari data pasar DexScreener yang sudah ada (0 panggilan RPC)
+          const m = tracker.metrics(c);
+          if (mlMarket.wants(m)) {
+            try {
+              const payload = marketPayload(m);
+              if (mlMarket.record(m, payload)) mlJury.judge(mint, m.symbol, payload, Date.now(), 'lulus');
+            } catch (e) {
+              log('[ML PASAR] gagal mencatat', e?.message || e);
+            }
+          }
+        }
         if (c && !c.signalAt && onlyFlat(c.holderBad)) store.logScreened(tracker.metrics(c));
         if (c?.honeypot) {
           // Honeypot dikeluarkan permanen, sinyal lamanya tercatat sebagai tidak berlaku

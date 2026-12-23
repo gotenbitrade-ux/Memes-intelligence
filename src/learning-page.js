@@ -119,6 +119,7 @@ function mlSection(ml) {
     <div><span>TP +50% dulu</span><b class="g">${ml.tp}</b></div>
     <div><span>SL -30% / rug dulu</span><b class="r">${ml.sl}</b></div>
     <div><span>Tidak kena keduanya</span><b>${ml.none}</b> <small class="d">${ml.open} masih berjalan</small></div>
+    ${ml.lulus ? `<div><span>Foto pasar semua koin lulus</span><b>${ml.lulus.total}</b> <small class="d">${ml.lulus.liveLabeled} sudah ada hasil</small></div>` : ''}
   </div>
   <p class="note">Tiap koin bersinyal dicatat sekali dengan data yang sama dengan Haiku, lalu diikuti 24 jam. Tiga juri ML (LightGBM, Random Forest, regresi logistik) dilatih ulang tiap malam dan menilai dalam mode bayangan; paper trade mereka baru dipertimbangkan di sekitar 400–500 sampel. Penilaian bayangan ketiga juri ada di halaman <a href="/juri">🎓 3 Juri</a>.</p>
 </section>`;
