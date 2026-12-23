@@ -16,7 +16,8 @@ import { attachInfo } from './project-info.js';
 import { createHaikuPaper } from './haiku-paper.js';
 import { createLivePrice, MAX_MANY } from './live-price.js';
 import { createMlData, TP_MULT, SL_MULT, RUG_MCAP, LABEL_WINDOW_MS } from './ml-data.js';
-import { createMlJury } from './ml-jury.js';
+import { createMlJury, TARGET_ROWS } from './ml-jury.js';
+import { briefText, PARTS } from './brief.js';
 import { juriHtml } from './ml-page.js';
 import { FEATURE_NAMES, FEATURE_VERSION, toFeatures } from './ml-features.js';
 
@@ -118,6 +119,13 @@ createServer(async (req, res) => {
           'cache-control': 'no-store',
         });
         return res.end(JSON.stringify(exportData(), null, 1));
+      }
+      if (url.pathname === '/api/ringkas-evaluasi') {
+        // Teks polos untuk dibacakan asisten suara. Isinya sama dengan yang sudah tampil di /juri, /belajar, dan tab Paper trade.
+        await refreshOpenPositions();
+        const text = briefText(briefData(), url.searchParams.get('bagian') || 'semua');
+        res.writeHead(text ? 200 : 400, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+        return res.end(text || `Bagian tidak dikenal. Pilihan: semua, ${PARTS.join(', ')}.\n`);
       }
       if (url.pathname === '/juri') {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
@@ -292,6 +300,24 @@ function mlExport({ market = true } = {}) {
     feature_names: FEATURE_NAMES,
     sampel: mlData.rows().map((r) => ({ ...r, kind: 'sinyal', features: toFeatures(r.payload, 'sinyal') })),
     ...(market ? { sampel_lulus: mlMarket.rows().map((r) => ({ ...lean(r), kind: 'lulus' })) } : {}),
+  };
+}
+
+// Bahan ringkasan suara (/api/ringkas-evaluasi)
+function briefData() {
+  return {
+    dataAt: store.summary().engine?.ts,
+    samples: mlData.rows(),
+    stats: mlData.stats(),
+    market: mlMarket.stats(),
+    preds: mlJury.predictions({ limit: 100000 }),
+    target: TARGET_ROWS[0],
+    journal: haiku.journal({ limit: 1000 }),
+    report: haiku.reports(1)[0] || null,
+    haikuRows: haikuPaper.list(),
+    haikuSummary: haikuPaper.summary(),
+    paperRows: paper.list(),
+    paperSummary: paper.summary(),
   };
 }
 

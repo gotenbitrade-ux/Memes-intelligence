@@ -122,3 +122,7 @@ Halaman `/juri`. LightGBM (bobot 50%), Random Forest (30%), dan regresi logistik
 **Belum dipakai**: tidak membeli, tidak mengubah label detektor/Haiku, tidak mengirim Telegram. Penilaian dikunci saat dibuat lalu dicocokkan dengan hasil 24 jam, jadi skornya jujur.
 
 Pelatihan: layanan Railway terpisah `ml-trainer` (folder `ml/`, Python, Dockerfile) jalan sebagai cron tiap malam 03.00 WIB (`0 20 * * *` UTC), lalu mati sendiri. Ia membaca `/api/ml/samples`, menguji model di 25% koin terbaru yang disisihkan, melatih ulang dari semua data, lalu mengirim model ke `POST /api/ml/models` dengan kunci `ML_TOKEN` (variabel yang sama di kedua layanan). Web menghitung ulang contoh pemeriksaan dan menolak model yang hitungannya berbeda. Butuh minimal 30 koin yang hasilnya sudah jelas (`ML_MIN_ROWS`).
+
+## 🔊 Ringkasan suara
+
+`GET /api/ringkas-evaluasi?bagian=semua` (atau `detektor`, `haiku`, `juri`, `papertrade`): teks polos bahasa Indonesia untuk dibacakan asisten suara di iPhone lewat Pintasan. Hanya membaca data, semua angka dihitung server, dan isinya sama dengan yang sudah tampil di `/juri`, `/belajar`, dan tab Paper trade.
