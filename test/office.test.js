@@ -33,3 +33,15 @@ test('kantor: mesin mati atau data kosong tetap aman', () => {
   assert.equal(kosong.running, false);
   assert.equal(kosong.rooms.smart.message, 'Belum ada catatan');
 });
+
+test('kantor: tabel pantauan berisi koin lulus dengan urutan yang sama', () => {
+  const { watch } = officeData({ ...base, coins: [
+    { mint: 'Z', symbol: 'ZZZ', created_at: now - 5 * min, market_cap_usd: 51403, price_change_5m: -13.1, price_change_1h: 129, holders_json: '{}' },
+    { mint: 'Ypanjang123', symbol: '', created_at: now - 90 * min },
+  ] });
+  assert.deepEqual(watch, [
+    { mint: 'Z', coin: 'ZZZ', born: now - 5 * min, mcap: 51403, pc5m: -13.1, pc1h: 129 },
+    { mint: 'Ypanjang123', coin: 'Ypanja', born: now - 90 * min, mcap: null, pc5m: null, pc1h: null },
+  ]);
+  assert.deepEqual(officeData({ now }).watch, []);
+});

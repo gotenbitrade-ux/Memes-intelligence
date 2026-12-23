@@ -34,6 +34,12 @@
   .rooms { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; padding:12px 16px 0; }
   .rooms button { min-height:44px; padding:6px 2px; background:var(--card); border:1px solid var(--line); border-radius:10px; font-size:13px; font-weight:600; cursor:pointer; }
   .rooms button[aria-pressed=true] { background:var(--yellow); color:#241a02; border-color:var(--yellow); }
+  .rooms .wide { grid-column:1/-1; }
+  .watch { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
+  .watch th, .watch td { padding:0 0 0 8px; height:44px; text-align:right; white-space:nowrap; border-top:1px solid var(--line); }
+  .watch th { height:32px; color:var(--dim); font-size:12px; font-weight:600; border-top:0; } .watch th:first-child, .watch td:first-child { padding-left:0; text-align:left; }
+  .watch td:first-child { width:38%; max-width:0; } .watch a { display:block; line-height:44px; color:inherit; font-weight:700; overflow:hidden; text-overflow:ellipsis; }
+  .more { width:100%; min-height:44px; margin-top:12px; background:var(--card); border:1px solid var(--line); border-radius:10px; font-size:13px; font-weight:600; cursor:pointer; }
   .panel { padding:14px 16px; } .panel h2 { font-size:17px; margin:0; } .panel > p { margin:2px 0 10px; color:var(--dim); font-size:13px; }
   .row { padding:10px 0; border-top:1px solid var(--line); } .row div { display:flex; gap:8px; align-items:baseline; }
   .row a { color:inherit; font-weight:700; overflow-wrap:anywhere; } .row em { font-style:normal; font-weight:700; font-size:12px; } .row time { margin-left:auto; color:var(--dim); font-size:12px; white-space:nowrap; }
@@ -86,11 +92,39 @@ for (const [k, r] of Object.entries(ROOMS)) {
   $('stage').append(z, r.bubble);
   r.tab = el('button', '', k === 'smart' ? 'Smart' : r.name); r.tab.type = 'button'; r.tab.onclick = () => pick(k); $('rooms').append(r.tab);
 }
+// Pantauan bukan ruangan: isinya koin dari tab "Semua koin lulus"
+const WATCH_FIRST = 20;
+let watchAll = false;
+const watchTab = el('button', 'wide', 'Pantauan'); watchTab.type = 'button'; watchTab.onclick = () => pick('pantauan'); $('rooms').append(watchTab);
+const short = (n) => n == null ? '–' : '$' + (n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : Math.round(n));
+const life = (t) => { if (!t) return '–'; const m = Math.max(0, Math.floor((Date.now() + skew - t) / 60000)); return m < 60 ? m + ' mnt' : Math.floor(m / 60) + ' jam'; };
+const change = (n) => { const v = n == null ? null : Math.round(n); return el('td', v > 0 ? 'ok' : v < 0 ? 'no' : '', v == null ? '–' : (v > 0 ? '+' : '') + v + '%'); };
+function watchPanel(p) {
+  p.append(el('h2', '', 'Pantauan'), el('p', '', 'Koin dari Semua koin lulus yang masih dicek mesin. Urut dari volume 5 menit terbesar.'));
+  if (!data) return;
+  const list = data.watch || [];
+  if (!list.length) { p.append(el('div', 'row', 'Belum ada koin lulus yang dipantau. Tunggu beberapa menit.')); return; }
+  const t = el('table', 'watch'), head = el('tr');
+  for (const h of ['Koin', 'Umur', 'MC', '5 mnt', '1 jam']) { const th = el('th', '', h); th.scope = 'col'; head.append(th); }
+  t.append(el('thead'), el('tbody')); t.tHead.append(head);
+  for (const x of watchAll ? list : list.slice(0, WATCH_FIRST)) {
+    const row = el('tr'), name = el('td'), a = el('a', '', x.coin);
+    a.href = 'https://pump.fun/coin/' + encodeURIComponent(x.mint); a.target = '_blank'; a.rel = 'noopener'; name.append(a);
+    row.append(name, el('td', '', life(x.born)), el('td', '', short(x.mcap)), change(x.pc5m), change(x.pc1h)); t.tBodies[0].append(row);
+  }
+  p.append(t);
+  if (list.length > WATCH_FIRST) {
+    const b = el('button', 'more', watchAll ? 'Tampilkan lebih sedikit' : `Lihat semua ${list.length} koin`); b.type = 'button';
+    b.onclick = () => { watchAll = !watchAll; panel(); }; p.append(b);
+  }
+}
 $('rooms').style.scrollMarginTop = '64px';
 function pick(k) { open = k; panel(); }
 function panel() {
   const r = ROOMS[open], d = data?.rooms[open], p = $('panel');
+  watchTab.setAttribute('aria-pressed', open === 'pantauan'); watchTab.textContent = 'Pantauan' + (data?.watch ? ` · ${data.watch.length} koin` : '');
   for (const [k, x] of Object.entries(ROOMS)) x.tab.setAttribute('aria-pressed', k === open);
+  if (!r) { p.replaceChildren(); return watchPanel(p); }
   p.replaceChildren(el('h2', '', r.name), el('p', '', r.about));
   if (!d) return;
   if (!d.log.length) p.append(el('div', 'row', 'Belum ada catatan. Laporan muncul saat ada koin baru.'));

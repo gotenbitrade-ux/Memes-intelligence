@@ -348,6 +348,7 @@ function officeView(now = Date.now()) {
     journal: haiku.journal({ limit: 20 }),
     preds: mlJury.predictions({ limit: 20 }),
     buys: buys.map((b) => ({ ...b, symbol: info.get(b.mint)?.snap?.symbol || '' })),
+    coins: store.listCoins({ view: 'all', limit: 200, maxAgeMs: config.keepWatchingMs }),
     engineAt: store.summary().engine?.ts || null,
     now,
   });
