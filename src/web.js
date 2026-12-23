@@ -35,7 +35,9 @@ const mlJury = createMlJury(store.db);
 const ML_TOKEN = process.env.ML_TOKEN || '';
 const html = readFileSync(new URL('../public/index.html', import.meta.url));
 const officePage = readFileSync(new URL('../public/kantor.html', import.meta.url));
-const officeImage = readFileSync(new URL('../public/kantor.webp', import.meta.url));
+// Gambar kantor: ruangan, karyawan duduk, dan karyawan berjalan (dibaca sekali saat mulai)
+const officeImages = new Map(['kantor', ...['haiku', 'smart', 'detector'].flatMap((k) => [`kantor-duduk-${k}`, `kantor-jalan-${k}`])]
+  .map((f) => [`/${f}.webp`, readFileSync(new URL(`../public/${f}.webp`, import.meta.url))]));
 // Versi halaman: berubah tiap deploy, supaya tab lama di HP otomatis muat ulang
 const VERSION = String(process.env.RAILWAY_DEPLOYMENT_ID || Date.now());
 // Opsional: kalau PAPER_PIN diisi, beli/jual/reset wajib pakai PIN ini
@@ -139,9 +141,9 @@ createServer(async (req, res) => {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
         return res.end(officePage);
       }
-      if (url.pathname === '/kantor.webp') {
+      if (officeImages.has(url.pathname)) {
         res.writeHead(200, { 'content-type': 'image/webp', 'cache-control': 'public, max-age=3600' });
-        return res.end(officeImage);
+        return res.end(officeImages.get(url.pathname));
       }
       if (url.pathname === '/belajar') {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });

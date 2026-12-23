@@ -11,19 +11,25 @@
   .top a { color:inherit; text-decoration:none; font-size:28px; line-height:1; padding:4px 8px 6px 0; } .top b { font-size:16px; }
   .top small { display:block; color:var(--dim); font-size:12px; }
   main { max-width:560px; margin:0 auto; padding-bottom:60px; }
-  .stage { position:relative; aspect-ratio:2/3; overflow:hidden; }
-  .stage img { width:100%; height:100%; display:block; image-rendering:auto; }
+  .view { overflow:hidden; } .view.big { overflow:auto; max-height:78vh; overscroll-behavior:contain; } .view.big .stage { width:220%; }
+  .stage { position:relative; aspect-ratio:1024/1380; overflow:hidden; }
+  .stage > img { width:100%; height:100%; display:block; }
+  .seat { position:absolute; background-size:100% 100%; pointer-events:none; }
+  .walk { position:absolute; width:8.2%; aspect-ratio:120/228; transform:translate(-50%,-96%); background-size:400% 200%; pointer-events:none; display:none; }
+  .walk.flip { transform:translate(-50%,-96%) scaleX(-1); } .walk.carry::after { content:''; position:absolute; left:32%; top:-15%; width:36%; aspect-ratio:1; border-radius:50%; background:#ffd25c; border:2px solid #9b6a10; }
+  .zoom { position:absolute; right:12px; top:12px; z-index:2600; min-height:44px; padding:0 14px; background:var(--card); border:1px solid var(--line); border-radius:10px; font-size:13px; font-weight:600; cursor:pointer; }
   .zone { position:absolute; background:none; border:0; border-radius:12px; cursor:pointer; padding:0; -webkit-tap-highlight-color:transparent; }
   .zone:focus-visible, .rooms button:focus-visible { outline:2px solid var(--yellow); outline-offset:-2px; }
-  .say { position:absolute; transform:translate(-50%, -100%); width:max-content; max-width:35%; min-width:84px; pointer-events:none; background:#fff; color:#1b2040; border-radius:8px; padding:4px 8px 5px; font-size:11px; line-height:1.3; text-align:center; z-index:3; }
+  .say { position:absolute; transform:translate(-50%, -100%); width:max-content; max-width:35%; min-width:84px; pointer-events:none; background:#fff; color:#1b2040; border-radius:8px; padding:4px 8px 5px; font-size:11px; line-height:1.3; text-align:center; z-index:2500; }
   .say b { display:flex; white-space:nowrap; justify-content:center; align-items:center; gap:4px; font-size:11px; }
   .say b::before { content:''; width:7px; height:7px; border-radius:50%; background:#8a93b8; } .say.bekerja b::before { background:#17a35a; } .say.berhenti b::before { background:#d8394b; }
   .say span { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
-  .lamp { position:absolute; left:58.4%; top:49.8%; width:15%; aspect-ratio:1; transform:translate(-50%,-50%); border-radius:50%; background:radial-gradient(circle, rgba(255,170,40,.75), rgba(255,150,20,0) 68%); opacity:0; pointer-events:none; }
+  .say.jalan { min-width:0; padding:2px 7px; } .say.jalan span { display:none; }
+  .lamp { position:absolute; left:53.4%; top:41.3%; width:10%; aspect-ratio:1; transform:translate(-50%,-50%); border-radius:50%; background:radial-gradient(circle, rgba(255,170,40,.75), rgba(255,150,20,0) 68%); opacity:0; pointer-events:none; }
   .lamp.on { animation:lamp .7s ease-in-out infinite alternate; } @keyframes lamp { to { opacity:1; } }
-  .radar { position:absolute; left:85.1%; top:29.4%; width:10.6%; height:8.4%; border-radius:50%; overflow:hidden; transform:skewY(12deg); pointer-events:none; opacity:.55; display:none; }
+  .radar { position:absolute; left:80.2%; top:25.2%; width:7%; height:6.6%; border-radius:50%; overflow:hidden; transform:skewY(12deg); pointer-events:none; opacity:.55; display:none; }
   .radar.on { display:block; } .radar::before { content:''; position:absolute; inset:-20%; background:conic-gradient(rgba(60,255,120,.8), rgba(60,255,120,0) 22%); animation:spin 4s linear infinite; } @keyframes spin { to { transform:rotate(-360deg); } }
-  .coin { position:absolute; width:5.4%; aspect-ratio:1; margin:-2.7% 0 0 -2.7%; border-radius:50%; background:#ffd25c; border:2px solid #9b6a10; box-shadow:inset 0 0 0 2px #f0b52f; z-index:2; pointer-events:none; }
+  .coin { position:absolute; width:3.6%; aspect-ratio:1; margin:-1.8% 0 0 -1.8%; border-radius:50%; background:#ffd25c; border:2px solid #9b6a10; box-shadow:inset 0 0 0 2px #f0b52f; z-index:2000; pointer-events:none; }
   .feed { min-height:38px; padding:9px 16px; background:var(--card); color:var(--dim); font-size:13px; }
   .rooms { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; padding:12px 16px 0; }
   .rooms button { min-height:44px; padding:6px 2px; background:var(--card); border:1px solid var(--line); border-radius:10px; font-size:13px; font-weight:600; cursor:pointer; }
@@ -36,32 +42,47 @@
 </style></head><body>
 <div class="top"><a href="/" aria-label="Kembali ke halaman utama">‹</a><div><b>Kantor</b><small id="live">Memuat data…</small></div></div>
 <main>
-  <div class="stage" id="stage"><img src="/kantor.webp" width="1024" height="1536" alt="Kantor pixel art: Haiku di ruang belakang, tiga juri di kiri, Smart Money di kanan, Detector di meja depan"><i class="radar" id="radar"></i><i class="lamp" id="lamp"></i></div>
+  <div style="position:relative"><button class="zoom" id="zoom" type="button" aria-pressed="false">Perbesar</button>
+  <div class="view" id="view"><div class="stage" id="stage"><img src="/kantor.webp" width="1024" height="1380" alt="Kantor pixel art: Haiku di ruang belakang, tiga juri di kiri, Smart Money di kanan, Detector di tengah, dan dua ruang cadangan di depan"><i class="radar" id="radar"></i><i class="lamp" id="lamp"></i></div></div></div>
   <div class="feed" id="feed" aria-live="polite">Menunggu koin baru dari Detector.</div>
   <div class="rooms" id="rooms"></div>
   <section class="panel" id="panel"></section>
 </main>
 <script>
-// Semua posisi dalam persen terhadap gambar (kiri, atas). Geser di sini kalau kurang pas.
+// PETA KANTOR. Semua posisi dalam piksel gambar 1024 x 1380 (kiri, atas).
+// Menambah agent: tambah satu baris di ROOMS (dan ruangannya di src/office-data.js). seat + home + gambar jalan hanya untuk yang bisa berjalan.
+const W = 1024, H = 1380;
 const ROOMS = {
-  haiku: { name: 'Haiku', about: 'Menilai koin dan menulis alasannya.', say: [50, 24], zone: [39, 17, 25, 28], coin: [54, 36] },
-  juri: { name: '3 Juri', about: 'Mode bayangan: menilai, tetapi tidak membeli.', say: [18.5, 33], zone: [0, 24, 37, 34], coin: [22, 43] },
-  smart: { name: 'Smart Money', about: 'Koin yang terdeteksi masuk ke wallet pantauan. Bisa hasil beli, bisa juga kiriman.', say: [81.5, 34], zone: [64, 24, 36, 30], coin: [87, 43] },
-  detector: { name: 'Detector', about: 'Menyaring koin yang baru lulus sebelum dikirim ke ruangan lain.', say: [31, 57], zone: [0, 57, 66, 36], coin: [58, 60] },
+  haiku: { name: 'Haiku', about: 'Menilai koin dan menulis alasannya.', say: [505, 222], zone: [370, 90, 280, 290], coin: [530, 312], seat: [440, 210, 160, 170], home: 'h0', stop: 'h1' },
+  juri: { name: '3 Juri', about: 'Mode bayangan: menilai, tetapi tidak membeli.', say: [190, 386], zone: [10, 270, 390, 370], coin: [225, 515], stop: 'j1' },
+  smart: { name: 'Smart Money', about: 'Koin yang terdeteksi masuk ke wallet pantauan. Bisa hasil beli, bisa juga kiriman.', say: [800, 408], zone: [620, 270, 394, 370], coin: [850, 495], seat: [730, 400, 190, 175], home: 's0', stop: 's1' },
+  detector: { name: 'Detector', about: 'Menyaring koin yang baru lulus sebelum dikirim ke ruangan lain.', say: [410, 632], zone: [265, 555, 500, 345], seat: [335, 625, 210, 170], home: 'd0' },
 };
-const BELT = [80, 69], SCAN = [59, 60], EXIT = [58, 50], TRASH = [89, 69];
+// Titik pijak kaki di lantai kosong, dan lorong yang menghubungkannya
+const SPOT = { h0: [425, 362], h1: [470, 418], c: [510, 492], l: [370, 588], j1: [292, 622], l2: [235, 668], d0: [262, 702], tl: [165, 795], bl: [330, 1000], b: [510, 1050], br: [690, 940], tr: [865, 780], rr: [800, 685], r: [652, 588], s1: [702, 608], s0: [738, 556] };
+const PATHS = 'h0-h1 h1-c c-l l-j1 j1-l2 l2-d0 l2-tl tl-bl bl-b b-br br-tr tr-rr rr-s1 s1-r r-c s1-s0'.split(' ').map((p) => p.split('-'));
+const STROLL = ['c', 'b', 'bl', 'br', 'tl', 'tr', 'h1', 'j1', 's1'];
+const BELT = [690, 703], SCAN = [560, 648], EXIT = [470, 610], TRASH = [712, 735];
+const SPEED = 125; // piksel gambar per detik
 const $ = (id) => document.getElementById(id);
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const at = (e, [x, y]) => { e.style.left = x + '%'; e.style.top = y + '%'; return e; };
-let data = null, open = 'haiku', seen = null, busy = false, queue = [], skew = 0;
+const pos = ([x, y]) => [x / W * 100 + '%', y / H * 100 + '%'];
+const at = (e, p) => { [e.style.left, e.style.top] = pos(p); return e; };
+const size = (e, w, h) => { e.style.width = w / W * 100 + '%'; e.style.height = h / H * 100 + '%'; return e; };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+let data = null, open = 'haiku', seen = null, busy = false, queue = [], skew = 0, lastHaiku = null;
 const ago = (t) => { const m = Math.max(0, Math.round((Date.now() + skew - t) / 60000)); return m < 1 ? 'baru saja' : m < 60 ? m + ' menit lalu' : m < 1440 ? Math.floor(m / 60) + ' jam lalu' : Math.floor(m / 1440) + ' hari lalu'; };
 
 for (const [k, r] of Object.entries(ROOMS)) {
-  const z = at(el('button', 'zone'), r.zone); z.style.width = r.zone[2] + '%'; z.style.height = r.zone[3] + '%';
+  const z = size(at(el('button', 'zone'), r.zone), r.zone[2], r.zone[3]);
   z.type = 'button'; z.setAttribute('aria-label', 'Buka laporan ' + r.name);
   z.onclick = () => { pick(k); $('rooms').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth', block: 'start' }); };
   r.bubble = at(el('div', 'say'), r.say); r.bubble.append(el('b', '', r.name), el('span', '', '…'));
+  if (r.seat) {
+    r.sit = size(at(el('i', 'seat'), r.seat), r.seat[2], r.seat[3]); r.sit.style.backgroundImage = `url(/kantor-duduk-${k}.webp)`;
+    r.body = el('i', 'walk'); r.body.style.backgroundImage = `url(/kantor-jalan-${k}.webp)`; $('stage').append(r.sit, r.body);
+  }
   $('stage').append(z, r.bubble);
   r.tab = el('button', '', k === 'smart' ? 'Smart' : r.name); r.tab.type = 'button'; r.tab.onclick = () => pick(k); $('rooms').append(r.tab);
 }
@@ -82,15 +103,79 @@ function panel() {
 }
 function draw() {
   for (const [k, r] of Object.entries(ROOMS)) {
-    const d = data.rooms[k]; r.bubble.className = 'say ' + d.status;
+    const d = data.rooms[k]; r.bubble.className = 'say ' + d.status + (r.away ? ' jalan' : '');
     r.bubble.lastChild.textContent = d.status === 'berhenti' ? 'Mesin tidak mengirim data' : d.message;
   }
   $('radar').classList.toggle('on', data.running);
   $('live').textContent = data.running ? 'Data langsung · mesin aktif ' + ago(data.engineAt) : data.engineAt ? 'Mesin berhenti sejak ' + ago(data.engineAt) : 'Mesin belum mengirim data';
   panel();
 }
-const move = (c, from, to, ms) => c.animate([{ left: from[0] + '%', top: from[1] + '%' }, { left: to[0] + '%', top: to[1] + '%' }], { duration: ms, easing: 'ease-in-out', fill: 'forwards' }).finished;
+$('zoom').onclick = () => {
+  const v = $('view'), big = v.classList.toggle('big');
+  $('zoom').textContent = big ? 'Perkecil' : 'Perbesar'; $('zoom').setAttribute('aria-pressed', big);
+  if (big) v.scrollTo((v.scrollWidth - v.clientWidth) / 2, (v.scrollHeight - v.clientHeight) * .3);
+};
+const move = (c, from, to, ms) => { const [a, b] = [pos(from), pos(to)]; return c.animate([{ left: a[0], top: a[1] }, { left: b[0], top: b[1] }], { duration: ms, easing: 'ease-in-out', fill: 'forwards' }).finished; };
 const drop = (p) => { const c = at(el('i', 'coin'), p); $('stage').append(c); return c; };
+
+// BERJALAN. Rute terpendek lewat lorong, jadi karakter tidak menembus meja atau dinding.
+function route(from, to) {
+  const q = [[from]], done = new Set([from]);
+  for (const p of q) {
+    const n = p[p.length - 1];
+    if (n === to) return p;
+    for (const e of PATHS) { const m = e[0] === n ? e[1] : e[1] === n ? e[0] : null; if (m && !done.has(m)) { done.add(m); q.push([...p, m]); } }
+  }
+  return [from];
+}
+function pose(r, [x, y], frame, back, flip) {
+  at(r.body, [x, y]); r.body.style.zIndex = Math.round(y);
+  r.body.style.backgroundPosition = `${frame / 3 * 100}% ${back ? 100 : 0}%`; r.body.classList.toggle('flip', flip);
+  at(r.bubble, [Math.max(110, Math.min(W - 110, x)), y - 158]);
+}
+function walk(r, to) {
+  const pts = route(r.here, to).map((n) => SPOT[n]);
+  r.here = to;
+  return new Promise((ok) => {
+    let i = 0, d = 0, last = null, t = 0;
+    const step = (now) => {
+      const dt = Math.min(.1, last == null ? 0 : (now - last) / 1000); last = now; t += dt; d += dt * SPEED;
+      let a = pts[i], b = pts[i + 1];
+      while (b && d >= Math.hypot(b[0] - a[0], b[1] - a[1])) { d -= Math.hypot(b[0] - a[0], b[1] - a[1]); a = pts[++i]; b = pts[i + 1]; }
+      const up = b ? b[1] < a[1] : r.up, right = b ? b[0] > a[0] : r.right; r.up = up; r.right = right;
+      if (!b) { pose(r, a, 0, up, up !== right); return ok(); }
+      const f = d / Math.hypot(b[0] - a[0], b[1] - a[1]);
+      pose(r, [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], [1, 0, 3, 0][Math.floor(t * 6) % 4], up, up !== right);
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+}
+// Berdiri, kunjungi beberapa titik, lalu kembali duduk. visit(titik) dipanggil saat tiba.
+async function trip(k, stops, visit = () => wait(1200)) {
+  const r = ROOMS[k];
+  if (r.away || calm.matches) return false;
+  r.away = true; r.here = r.home; r.up = false; r.right = false;
+  r.bubble.classList.add('jalan'); pose(r, SPOT[r.home], 0, false, false); r.body.style.display = 'block'; r.sit.style.display = 'none';
+  try {
+    await wait(300);
+    for (const s of stops) { await walk(r, s); await visit(s); }
+    await walk(r, r.home); await wait(200);
+  } finally {
+    r.body.style.display = ''; r.sit.style.display = ''; r.body.classList.remove('carry'); r.bubble.classList.remove('jalan'); at(r.bubble, r.say); r.away = false;
+  }
+  return true;
+}
+// Saat sepi, sesekali satu orang jalan santai. Tidak jalan kalau mesin berhenti atau halaman tidak dilihat.
+(async () => {
+  for (;;) {
+    await wait(9000 + Math.random() * 9000);
+    const free = Object.keys(ROOMS).filter((k) => ROOMS[k].seat);
+    if (!data?.running || document.hidden || busy || free.some((k) => ROOMS[k].away)) continue;
+    await trip(free[Math.floor(Math.random() * free.length)], [STROLL[Math.floor(Math.random() * STROLL.length)]], () => wait(2500));
+  }
+})();
+
 // Tiap koin yang bergerak mewakili satu catatan Detector yang asli
 async function play() {
   if (busy) return;
@@ -99,16 +184,23 @@ async function play() {
     const { x, replay } = queue.shift();
     $('feed').textContent = `${replay ? 'Putar ulang koin terakhir' : 'Koin baru'}: ${x.coin}. ${x.text}.`;
     if (calm.matches || document.hidden) continue;
+    while (ROOMS.detector.away) await wait(300);
     $('lamp').classList.add('on');
     const c = drop(BELT);
     await move(c, BELT, SCAN, 1500);
-    c.style.opacity = 0; await new Promise((r) => setTimeout(r, 500)); c.style.opacity = 1;
+    c.style.opacity = 0; await wait(500); c.style.opacity = 1;
     if (x.ok) {
-      c.remove();
-      await Promise.all(['haiku', 'juri', 'smart'].map(async (k) => { const q = drop(EXIT); await move(q, EXIT, ROOMS[k].coin, 1400); await new Promise((r) => setTimeout(r, 400)); q.remove(); }));
-    } else { await move(c, SCAN, TRASH, 1100); c.remove(); }
-    $('lamp').classList.remove('on');
-    await new Promise((r) => setTimeout(r, 500));
+      await move(c, EXIT, [410, 690], 700); c.remove();
+      $('lamp').classList.remove('on');
+      ROOMS.detector.body.classList.add('carry');
+      const targets = ['juri', 'haiku', 'smart'];
+      await trip('detector', targets.map((k) => ROOMS[k].stop), async (s) => {
+        const k = targets.find((t) => ROOMS[t].stop === s), q = drop([SPOT[s][0], SPOT[s][1] - 130]);
+        if (k === 'smart') ROOMS.detector.body.classList.remove('carry');
+        await move(q, [SPOT[s][0], SPOT[s][1] - 130], ROOMS[k].coin, 600); await wait(300); q.remove();
+      });
+    } else { await move(c, SCAN, TRASH, 900); c.remove(); $('lamp').classList.remove('on'); }
+    await wait(500);
   }
   busy = false;
 }
@@ -122,6 +214,8 @@ async function load() {
     if (!seen) { if (log[0]) queue.push({ x: log[0], replay: true }); }
     else for (const x of log.filter((x) => !seen.has(id(x))).reverse()) queue.push({ x });
     seen = new Set([...(seen || []), ...log.map(id)]);
+    // Haiku berdiri dan berjalan sebentar setiap selesai menilai koin baru
+    const h = data.rooms.haiku.at; if (lastHaiku != null && h > lastHaiku && !document.hidden) trip('haiku', ['c']); lastHaiku = h || 0;
     play();
   } catch { $('live').textContent = 'Gagal memuat data. Dicoba lagi otomatis.'; }
 }

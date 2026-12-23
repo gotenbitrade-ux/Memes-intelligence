@@ -129,4 +129,4 @@ Pelatihan: layanan Railway terpisah `ml-trainer` (folder `ml/`, Python, Dockerfi
 
 ## Halaman Kantor
 
-Halaman `/kantor` (tombol 🏢). Kantor pixel art: Detector, Haiku, 3 Juri, dan Smart Money melaporkan catatan terbarunya. Koin yang bergerak mewakili catatan Detector asli; saat dibuka, koin terakhir diputar ulang sekali. Data dari `GET /api/kantor` (`src/office-data.js`): hanya membaca, tanpa panggilan AI, tanpa angka skor. Posisi balon dan koin diatur di `ROOMS` dalam `public/kantor.html`.
+Halaman `/kantor` (tombol 🏢). Kantor pixel art: Detector, Haiku, 3 Juri, dan Smart Money melaporkan catatan terbarunya. Koin yang bergerak mewakili catatan Detector asli; saat dibuka, koin terakhir diputar ulang sekali. Data dari `GET /api/kantor` (`src/office-data.js`): hanya membaca, tanpa panggilan AI, tanpa angka skor. Detector berjalan mengantar koin yang lolos, Haiku berjalan setelah menilai, dan saat sepi sesekali ada yang jalan santai. Ruangan, titik pijak, dan lorong diatur di `ROOMS`, `SPOT`, dan `PATHS` dalam `public/kantor.html`; dua ruang depan disiapkan untuk agent berikutnya.
