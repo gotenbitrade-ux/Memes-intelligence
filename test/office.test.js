@@ -45,3 +45,13 @@ test('kantor: tabel pantauan berisi koin lulus dengan urutan yang sama', () => {
   ]);
   assert.deepEqual(officeData({ now }).watch, []);
 });
+
+test('kantor: monitor menampilkan koin yang sedang bersinyal', () => {
+  const { signal } = officeData({ ...base, live: [
+    { mint: 'Q', symbol: 'Qavvi', tier: 'lemah', created_at: now - 60 * min, live_count: 48, market_cap_usd: 388000, price_change_5m: 1, price_change_1h: 36, score: 49 },
+    { mint: 'K', symbol: 'K', tier: 'kuat' },
+  ] });
+  assert.deepEqual(signal[0], { mint: 'Q', coin: 'Qavvi', label: 'Lemah', ok: false, born: now - 60 * min, times: 48, mcap: 388000, pc5m: 1, pc1h: 36 });
+  assert.deepEqual([signal[1].label, signal[1].ok], ['Kuat', true]);
+  assert.deepEqual(officeData({ now }).signal, []);
+});

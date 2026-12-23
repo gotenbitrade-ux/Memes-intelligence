@@ -9,8 +9,9 @@ const vote = (p) => (p == null ? 'tidak menilai' : p >= 0.5 ? 'beli' : 'tolak');
 
 // signals: store.signalLog() · screened: store.screenedLog() · journal: haiku.journal()
 // coins: store.listCoins({ view: 'all' }), daftar yang sama dengan tab "Semua koin lulus" (urut volume 5 menit)
+// live: store.listCoins({ view: 'live' }), daftar yang sama dengan tab "Sedang bersinyal"
 // preds: mlJury.predictions() · buys: [{ mint, firstSeen, wallets, symbol }] · engineAt: jam denyut mesin
-export function officeData({ signals = [], screened = [], journal = [], preds = [], buys = [], coins = [], engineAt = null, now = Date.now() }) {
+export function officeData({ signals = [], screened = [], journal = [], preds = [], buys = [], coins = [], live = [], engineAt = null, now = Date.now() }) {
   const running = !!engineAt && now - engineAt < STALE_MS;
   const names = new Map();
   for (const r of [...screened, ...preds, ...journal, ...signals]) if (r.symbol) names.set(r.mint, r.symbol);
@@ -41,6 +42,12 @@ export function officeData({ signals = [], screened = [], journal = [], preds = 
     mint: c.mint, coin: c.symbol || short(c.mint), born: c.created_at || null, mcap: c.market_cap_usd || null,
     pc5m: c.price_change_5m ?? null, pc1h: c.price_change_1h ?? null,
   }));
+  // Monitor: koin yang sedang bersinyal saat ini, dengan label yang sama seperti di halaman utama
+  const signal = live.map((c) => ({
+    mint: c.mint, coin: c.symbol || short(c.mint), label: TIER[c.tier] || '', ok: c.tier === 'kuat' || c.tier === 'sedang',
+    born: c.created_at || null, times: c.live_count || 0,
+    mcap: c.market_cap_usd || null, pc5m: c.price_change_5m ?? null, pc1h: c.price_change_1h ?? null,
+  }));
 
   const say = {
     detector: (x) => (x.ok ? `${x.coin} lolos saringan` : `${x.coin} ditolak`),
@@ -54,5 +61,5 @@ export function officeData({ signals = [], screened = [], journal = [], preds = 
     const status = !running ? 'berhenti' : last && now - last.at < BUSY_MS ? 'bekerja' : 'santai';
     return { status, message: last ? say[key](last) : 'Belum ada catatan', at: last?.at || null, log };
   };
-  return { now, engineAt, running, watch, rooms: { detector: room('detector', detector), haiku: room('haiku', haiku), juri: room('juri', juri), smart: room('smart', smart) } };
+  return { now, engineAt, running, watch, signal, rooms: { detector: room('detector', detector), haiku: room('haiku', haiku), juri: room('juri', juri), smart: room('smart', smart) } };
 }
