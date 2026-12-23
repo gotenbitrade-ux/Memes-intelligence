@@ -19,6 +19,7 @@ import { createMlData, TP_MULT, SL_MULT, RUG_MCAP, LABEL_WINDOW_MS } from './ml-
 import { createMlJury, TARGET_ROWS } from './ml-jury.js';
 import { briefText, ALL_PARTS } from './brief.js';
 import { juriHtml } from './ml-page.js';
+import { officeData } from './office-data.js';
 import { FEATURE_NAMES, FEATURE_VERSION, toFeatures } from './ml-features.js';
 
 const store = openDb(config.dbPath);
@@ -33,6 +34,8 @@ const mlJury = createMlJury(store.db);
 // Kunci pengirim model (layanan pelatih ml/train.py). Tanpa kunci, model baru tidak bisa dikirim.
 const ML_TOKEN = process.env.ML_TOKEN || '';
 const html = readFileSync(new URL('../public/index.html', import.meta.url));
+const officePage = readFileSync(new URL('../public/kantor.html', import.meta.url));
+const officeImage = readFileSync(new URL('../public/kantor.webp', import.meta.url));
 // Versi halaman: berubah tiap deploy, supaya tab lama di HP otomatis muat ulang
 const VERSION = String(process.env.RAILWAY_DEPLOYMENT_ID || Date.now());
 // Opsional: kalau PAPER_PIN diisi, beli/jual/reset wajib pakai PIN ini
@@ -130,6 +133,15 @@ createServer(async (req, res) => {
       if (url.pathname === '/juri') {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
         return res.end(juriHtml({ data: mlData.stats(), market: mlMarket.stats(), model: mlJury.current(), score: mlJury.score(), scoreMarket: mlJury.score(Date.now(), 'lulus'), preds: mlJury.predictions({ limit: 100 }), predsMarket: mlJury.predictions({ limit: 100, kind: 'lulus' }) }));
+      }
+      if (url.pathname === '/api/kantor') return json(res, officeView());
+      if (url.pathname === '/kantor') {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+        return res.end(officePage);
+      }
+      if (url.pathname === '/kantor.webp') {
+        res.writeHead(200, { 'content-type': 'image/webp', 'cache-control': 'public, max-age=3600' });
+        return res.end(officeImage);
       }
       if (url.pathname === '/belajar') {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
@@ -319,6 +331,25 @@ function briefData() {
     paperRows: paper.list(),
     paperSummary: paper.summary(),
   };
+}
+
+// Halaman Kantor (/kantor): hanya membaca catatan yang ada. Disimpan 5 detik supaya database tidak dibaca terus-menerus.
+let officeCache = null;
+function officeView(now = Date.now()) {
+  if (officeCache && now - officeCache.now < 5000) return officeCache;
+  smartCoinsDb ||= createSmartCoins(store.db);
+  const buys = smart.recentBuys(now - 48 * 3600e3).slice(0, 20);
+  const info = smartCoinsDb.rows(buys.map((b) => b.mint));
+  officeCache = officeData({
+    signals: store.signalLog().slice(0, 40),
+    screened: store.screenedLog().slice(0, 40),
+    journal: haiku.journal({ limit: 20 }),
+    preds: mlJury.predictions({ limit: 20 }),
+    buys: buys.map((b) => ({ ...b, symbol: info.get(b.mint)?.snap?.symbol || '' })),
+    engineAt: store.summary().engine?.ts || null,
+    now,
+  });
+  return officeCache;
 }
 
 // Learning Center: status, rapor, pelajaran, evaluasi harian, jurnal keputusan Haiku

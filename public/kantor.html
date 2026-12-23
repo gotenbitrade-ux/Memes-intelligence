@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050a26"><title>Kantor · MEME INTELLIGENCE</title>
+<style>
+  :root { --bg:#050a26; --card:#10163a; --line:#26305f; --text:#f1f3f5; --dim:#a3acd0; --green:#5cf29a; --red:#ff7d8a; --yellow:#ffd25c; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; }
+  button { font:inherit; color:inherit; }
+  .top { position:sticky; top:0; z-index:9; background:var(--bg); border-bottom:1px solid var(--line); padding:10px 16px; padding-top:max(10px, env(safe-area-inset-top)); display:flex; align-items:center; gap:12px; }
+  .top a { color:inherit; text-decoration:none; font-size:28px; line-height:1; padding:4px 8px 6px 0; } .top b { font-size:16px; }
+  .top small { display:block; color:var(--dim); font-size:12px; }
+  main { max-width:560px; margin:0 auto; padding-bottom:60px; }
+  .stage { position:relative; aspect-ratio:2/3; overflow:hidden; }
+  .stage img { width:100%; height:100%; display:block; image-rendering:auto; }
+  .zone { position:absolute; background:none; border:0; border-radius:12px; cursor:pointer; padding:0; -webkit-tap-highlight-color:transparent; }
+  .zone:focus-visible, .rooms button:focus-visible { outline:2px solid var(--yellow); outline-offset:-2px; }
+  .say { position:absolute; transform:translate(-50%, -100%); width:max-content; max-width:35%; min-width:84px; pointer-events:none; background:#fff; color:#1b2040; border-radius:8px; padding:4px 8px 5px; font-size:11px; line-height:1.3; text-align:center; z-index:3; }
+  .say b { display:flex; white-space:nowrap; justify-content:center; align-items:center; gap:4px; font-size:11px; }
+  .say b::before { content:''; width:7px; height:7px; border-radius:50%; background:#8a93b8; } .say.bekerja b::before { background:#17a35a; } .say.berhenti b::before { background:#d8394b; }
+  .say span { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+  .lamp { position:absolute; left:58.4%; top:49.8%; width:15%; aspect-ratio:1; transform:translate(-50%,-50%); border-radius:50%; background:radial-gradient(circle, rgba(255,170,40,.75), rgba(255,150,20,0) 68%); opacity:0; pointer-events:none; }
+  .lamp.on { animation:lamp .7s ease-in-out infinite alternate; } @keyframes lamp { to { opacity:1; } }
+  .radar { position:absolute; left:85.1%; top:29.4%; width:10.6%; height:8.4%; border-radius:50%; overflow:hidden; transform:skewY(12deg); pointer-events:none; opacity:.55; display:none; }
+  .radar.on { display:block; } .radar::before { content:''; position:absolute; inset:-20%; background:conic-gradient(rgba(60,255,120,.8), rgba(60,255,120,0) 22%); animation:spin 4s linear infinite; } @keyframes spin { to { transform:rotate(-360deg); } }
+  .coin { position:absolute; width:5.4%; aspect-ratio:1; margin:-2.7% 0 0 -2.7%; border-radius:50%; background:#ffd25c; border:2px solid #9b6a10; box-shadow:inset 0 0 0 2px #f0b52f; z-index:2; pointer-events:none; }
+  .feed { min-height:38px; padding:9px 16px; background:var(--card); color:var(--dim); font-size:13px; }
+  .rooms { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; padding:12px 16px 0; }
+  .rooms button { min-height:44px; padding:6px 2px; background:var(--card); border:1px solid var(--line); border-radius:10px; font-size:13px; font-weight:600; cursor:pointer; }
+  .rooms button[aria-pressed=true] { background:var(--yellow); color:#241a02; border-color:var(--yellow); }
+  .panel { padding:14px 16px; } .panel h2 { font-size:17px; margin:0; } .panel > p { margin:2px 0 10px; color:var(--dim); font-size:13px; }
+  .row { padding:10px 0; border-top:1px solid var(--line); } .row div { display:flex; gap:8px; align-items:baseline; }
+  .row a { color:inherit; font-weight:700; overflow-wrap:anywhere; } .row em { font-style:normal; font-weight:700; font-size:12px; } .row time { margin-left:auto; color:var(--dim); font-size:12px; white-space:nowrap; }
+  .row p { margin:2px 0 0; color:var(--dim); font-size:13px; overflow-wrap:anywhere; } .ok { color:var(--green); } .no { color:var(--red); }
+  @media (prefers-reduced-motion: reduce) { .lamp.on { animation:none; opacity:.8; } .radar::before { animation:none; } }
+</style></head><body>
+<div class="top"><a href="/" aria-label="Kembali ke halaman utama">‹</a><div><b>Kantor</b><small id="live">Memuat data…</small></div></div>
+<main>
+  <div class="stage" id="stage"><img src="/kantor.webp" width="1024" height="1536" alt="Kantor pixel art: Haiku di ruang belakang, tiga juri di kiri, Smart Money di kanan, Detector di meja depan"><i class="radar" id="radar"></i><i class="lamp" id="lamp"></i></div>
+  <div class="feed" id="feed" aria-live="polite">Menunggu koin baru dari Detector.</div>
+  <div class="rooms" id="rooms"></div>
+  <section class="panel" id="panel"></section>
+</main>
+<script>
+// Semua posisi dalam persen terhadap gambar (kiri, atas). Geser di sini kalau kurang pas.
+const ROOMS = {
+  haiku: { name: 'Haiku', about: 'Menilai koin dan menulis alasannya.', say: [50, 24], zone: [39, 17, 25, 28], coin: [54, 36] },
+  juri: { name: '3 Juri', about: 'Mode bayangan: menilai, tetapi tidak membeli.', say: [18.5, 33], zone: [0, 24, 37, 34], coin: [22, 43] },
+  smart: { name: 'Smart Money', about: 'Koin yang terdeteksi masuk ke wallet pantauan. Bisa hasil beli, bisa juga kiriman.', say: [81.5, 34], zone: [64, 24, 36, 30], coin: [87, 43] },
+  detector: { name: 'Detector', about: 'Menyaring koin yang baru lulus sebelum dikirim ke ruangan lain.', say: [31, 57], zone: [0, 57, 66, 36], coin: [58, 60] },
+};
+const BELT = [80, 69], SCAN = [59, 60], EXIT = [58, 50], TRASH = [89, 69];
+const $ = (id) => document.getElementById(id);
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const at = (e, [x, y]) => { e.style.left = x + '%'; e.style.top = y + '%'; return e; };
+let data = null, open = 'haiku', seen = null, busy = false, queue = [], skew = 0;
+const ago = (t) => { const m = Math.max(0, Math.round((Date.now() + skew - t) / 60000)); return m < 1 ? 'baru saja' : m < 60 ? m + ' menit lalu' : m < 1440 ? Math.floor(m / 60) + ' jam lalu' : Math.floor(m / 1440) + ' hari lalu'; };
+
+for (const [k, r] of Object.entries(ROOMS)) {
+  const z = at(el('button', 'zone'), r.zone); z.style.width = r.zone[2] + '%'; z.style.height = r.zone[3] + '%';
+  z.type = 'button'; z.setAttribute('aria-label', 'Buka laporan ' + r.name);
+  z.onclick = () => { pick(k); $('rooms').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth', block: 'start' }); };
+  r.bubble = at(el('div', 'say'), r.say); r.bubble.append(el('b', '', r.name), el('span', '', '…'));
+  $('stage').append(z, r.bubble);
+  r.tab = el('button', '', k === 'smart' ? 'Smart' : r.name); r.tab.type = 'button'; r.tab.onclick = () => pick(k); $('rooms').append(r.tab);
+}
+$('rooms').style.scrollMarginTop = '64px';
+function pick(k) { open = k; panel(); }
+function panel() {
+  const r = ROOMS[open], d = data?.rooms[open], p = $('panel');
+  for (const [k, x] of Object.entries(ROOMS)) x.tab.setAttribute('aria-pressed', k === open);
+  p.replaceChildren(el('h2', '', r.name), el('p', '', r.about));
+  if (!d) return;
+  if (!d.log.length) p.append(el('div', 'row', 'Belum ada catatan. Laporan muncul saat ada koin baru.'));
+  for (const x of d.log) {
+    const row = el('div', 'row'), h = el('div'), a = el('a', '', x.coin);
+    a.href = 'https://pump.fun/coin/' + encodeURIComponent(x.mint); a.target = '_blank'; a.rel = 'noopener';
+    h.append(a); if (open !== 'smart') h.append(el('em', x.ok ? 'ok' : 'no', x.label || (x.ok ? 'Lolos' : 'Ditolak'))); h.append(el('time', '', ago(x.at)));
+    row.append(h, el('p', '', x.text)); p.append(row);
+  }
+}
+function draw() {
+  for (const [k, r] of Object.entries(ROOMS)) {
+    const d = data.rooms[k]; r.bubble.className = 'say ' + d.status;
+    r.bubble.lastChild.textContent = d.status === 'berhenti' ? 'Mesin tidak mengirim data' : d.message;
+  }
+  $('radar').classList.toggle('on', data.running);
+  $('live').textContent = data.running ? 'Data langsung · mesin aktif ' + ago(data.engineAt) : data.engineAt ? 'Mesin berhenti sejak ' + ago(data.engineAt) : 'Mesin belum mengirim data';
+  panel();
+}
+const move = (c, from, to, ms) => c.animate([{ left: from[0] + '%', top: from[1] + '%' }, { left: to[0] + '%', top: to[1] + '%' }], { duration: ms, easing: 'ease-in-out', fill: 'forwards' }).finished;
+const drop = (p) => { const c = at(el('i', 'coin'), p); $('stage').append(c); return c; };
+// Tiap koin yang bergerak mewakili satu catatan Detector yang asli
+async function play() {
+  if (busy) return;
+  busy = true;
+  while (queue.length) {
+    const { x, replay } = queue.shift();
+    $('feed').textContent = `${replay ? 'Putar ulang koin terakhir' : 'Koin baru'}: ${x.coin}. ${x.text}.`;
+    if (calm.matches || document.hidden) continue;
+    $('lamp').classList.add('on');
+    const c = drop(BELT);
+    await move(c, BELT, SCAN, 1500);
+    c.style.opacity = 0; await new Promise((r) => setTimeout(r, 500)); c.style.opacity = 1;
+    if (x.ok) {
+      c.remove();
+      await Promise.all(['haiku', 'juri', 'smart'].map(async (k) => { const q = drop(EXIT); await move(q, EXIT, ROOMS[k].coin, 1400); await new Promise((r) => setTimeout(r, 400)); q.remove(); }));
+    } else { await move(c, SCAN, TRASH, 1100); c.remove(); }
+    $('lamp').classList.remove('on');
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  busy = false;
+}
+async function load() {
+  if (document.hidden && data) return;
+  try {
+    const res = await fetch('/api/kantor', { cache: 'no-store' });
+    if (!res.ok) throw new Error(res.status);
+    data = await res.json(); skew = data.now - Date.now(); draw();
+    const log = data.rooms.detector.log, id = (x) => x.mint + x.at;
+    if (!seen) { if (log[0]) queue.push({ x: log[0], replay: true }); }
+    else for (const x of log.filter((x) => !seen.has(id(x))).reverse()) queue.push({ x });
+    seen = new Set([...(seen || []), ...log.map(id)]);
+    play();
+  } catch { $('live').textContent = 'Gagal memuat data. Dicoba lagi otomatis.'; }
+}
+panel(); load(); setInterval(load, 15000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+</script></body></html>

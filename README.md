@@ -126,3 +126,7 @@ Pelatihan: layanan Railway terpisah `ml-trainer` (folder `ml/`, Python, Dockerfi
 ## 🔊 Ringkasan suara
 
 `GET /api/ringkas-evaluasi?bagian=semua` (atau `detektor`, `haiku`, `juri`, `papertrade`, `koin`; `ngobrol` = semua + rincian koin untuk tanya jawab): teks polos bahasa Indonesia untuk dibacakan asisten suara di iPhone lewat Pintasan. Hanya membaca data, semua angka dihitung server, dan isinya sama dengan yang sudah tampil di `/juri`, `/belajar`, dan tab Paper trade.
+
+## Halaman Kantor
+
+Halaman `/kantor` (tombol 🏢). Kantor pixel art: Detector, Haiku, 3 Juri, dan Smart Money melaporkan catatan terbarunya. Koin yang bergerak mewakili catatan Detector asli; saat dibuka, koin terakhir diputar ulang sekali. Data dari `GET /api/kantor` (`src/office-data.js`): hanya membaca, tanpa panggilan AI, tanpa angka skor. Posisi balon dan koin diatur di `ROOMS` dalam `public/kantor.html`.
