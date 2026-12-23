@@ -112,3 +112,11 @@ Haiku aktif hanya kalau `ANTHROPIC_API_KEY` diisi di Variables Railway. Pengaman
 Tiap koin yang bersinyal dicatat sekali di tabel `ml_samples`: paket data yang sama persis dengan yang dikirim ke Haiku, diambil saat sinyal pertama. Harganya diikuti 24 jam, dan jam pertama kali MC kena +30%, +50% (TP), -30% (SL), MC ≤ $5K, atau likuiditas dicabut ikut dicatat. Label: `tp` (TP +50% lebih dulu), `sl` (SL -30% / rug lebih dulu), `none` (24 jam tanpa keduanya). Sinyal lama yang punya ciri koin disalin sekali sebagai `backfill` (fitur lebih sedikit, urutan TP/SL perkiraan).
 
 Belum ada model yang menilai dan tidak ada keputusan yang berubah. Data: `/api/ml/samples` (juga ikut di unduhan Learning Center), jumlahnya terlihat di `/belajar`.
+
+## 🎓 3 Juri ML (mode bayangan)
+
+Halaman `/juri`. LightGBM (bobot 50%), Random Forest (30%), dan regresi logistik (20%) menilai tiap koin baru saat sinyal pertama, dari paket data yang sama dengan Haiku. Hasilnya: peluang kena TP +50% sebelum SL -30% / rug dalam 24 jam, per juri dan gabungan. Juri yang tidak sepakat ditandai **ragu**.
+
+**Belum dipakai**: tidak membeli, tidak mengubah label detektor/Haiku, tidak mengirim Telegram. Penilaian dikunci saat dibuat lalu dicocokkan dengan hasil 24 jam, jadi skornya jujur.
+
+Pelatihan: layanan Railway terpisah `ml-trainer` (folder `ml/`, Python, Dockerfile) jalan sebagai cron tiap malam 03.00 WIB (`0 20 * * *` UTC), lalu mati sendiri. Ia membaca `/api/ml/samples`, menguji model di 25% koin terbaru yang disisihkan, melatih ulang dari semua data, lalu mengirim model ke `POST /api/ml/models` dengan kunci `ML_TOKEN` (variabel yang sama di kedua layanan). Web menghitung ulang contoh pemeriksaan dan menolak model yang hitungannya berbeda. Butuh minimal 30 koin yang hasilnya sudah jelas (`ML_MIN_ROWS`).

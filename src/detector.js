@@ -25,6 +25,7 @@ import { createEvalNotifier } from './eval-notify.js';
 import { createProjectInfo } from './project-info.js';
 import { createHaikuPaper } from './haiku-paper.js';
 import { createMlData } from './ml-data.js';
+import { createMlJury } from './ml-jury.js';
 import { coinPayload } from './haiku.js';
 
 const store = openDb(config.dbPath);
@@ -51,6 +52,7 @@ const judge = createJudge({
 });
 // Data latih juri ML: hanya mencatat (paket data sama dengan Haiku + hasil 24 jam), tidak mengubah keputusan apa pun
 const mlData = createMlData(store.db);
+const mlJury = createMlJury(store.db); // 3 juri mode bayangan: hanya menilai dan mencatat
 try {
   const n = mlData.backfill();
   if (n) console.log(new Date().toISOString(), `[ML DATA] ${n} sinyal lama disalin sebagai backfill`);
@@ -184,7 +186,11 @@ async function poll() {
           store.trackSignal(m);
           if (mlData.wants(m)) {
             try {
-              if (mlData.record(m, coinPayload(m, smart.attach([{ mint }])[0]?.smart || []))) log(`[ML DATA] dicatat ${m.symbol} ${mint}`);
+              const payload = coinPayload(m, smart.attach([{ mint }])[0]?.smart || []);
+              if (mlData.record(m, payload)) {
+                const p = mlJury.judge(mint, m.symbol, payload);
+                log(`[ML DATA] dicatat ${m.symbol} ${mint}` + (p ? ` · juri bayangan ${Math.round(p.combo * 100)}%${p.ragu ? ' ragu' : ''}` : ''));
+              }
             } catch (e) {
               log('[ML DATA] gagal mencatat', e?.message || e);
             }

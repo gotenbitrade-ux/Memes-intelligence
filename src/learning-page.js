@@ -120,7 +120,7 @@ function mlSection(ml) {
     <div><span>SL -30% / rug dulu</span><b class="r">${ml.sl}</b></div>
     <div><span>Tidak kena keduanya</span><b>${ml.none}</b> <small class="d">${ml.open} masih berjalan</small></div>
   </div>
-  <p class="note">Tiap koin bersinyal dicatat sekali dengan data yang sama dengan Haiku, lalu diikuti 24 jam. Regresi logistik bisa mulai dicoba sebagai juri bayangan setelah sekitar 150–200 sampel punya hasil, tiga model di sekitar 400–500. Data: <a href="/api/ml/samples">/api/ml/samples</a>.</p>
+  <p class="note">Tiap koin bersinyal dicatat sekali dengan data yang sama dengan Haiku, lalu diikuti 24 jam. Tiga juri ML (LightGBM, Random Forest, regresi logistik) dilatih ulang tiap malam dan menilai dalam mode bayangan; paper trade mereka baru dipertimbangkan di sekitar 400–500 sampel. Penilaian bayangan ketiga juri ada di halaman <a href="/juri">🎓 3 Juri</a>.</p>
 </section>`;
 }
 

@@ -16,6 +16,9 @@ import { attachInfo } from './project-info.js';
 import { createHaikuPaper } from './haiku-paper.js';
 import { createLivePrice, MAX_MANY } from './live-price.js';
 import { createMlData, TP_MULT, SL_MULT, RUG_MCAP, LABEL_WINDOW_MS } from './ml-data.js';
+import { createMlJury } from './ml-jury.js';
+import { juriHtml } from './ml-page.js';
+import { FEATURE_NAMES, FEATURE_VERSION, toFeatures } from './ml-features.js';
 
 const store = openDb(config.dbPath);
 const paper = createPaper(store.db, config.paper);
@@ -24,6 +27,9 @@ const haiku = createHaikuStore(store.db, config.haiku);
 const haikuPaper = createHaikuPaper(store.db, config.haiku.paper, config.paper.costPct);
 const livePrice = createLivePrice();
 const mlData = createMlData(store.db);
+const mlJury = createMlJury(store.db);
+// Kunci pengirim model (layanan pelatih ml/train.py). Tanpa kunci, model baru tidak bisa dikirim.
+const ML_TOKEN = process.env.ML_TOKEN || '';
 const html = readFileSync(new URL('../public/index.html', import.meta.url));
 // Versi halaman: berubah tiap deploy, supaya tab lama di HP otomatis muat ulang
 const VERSION = String(process.env.RAILWAY_DEPLOYMENT_ID || Date.now());
@@ -112,6 +118,10 @@ createServer(async (req, res) => {
         });
         return res.end(JSON.stringify(exportData(), null, 1));
       }
+      if (url.pathname === '/juri') {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+        return res.end(juriHtml({ data: mlData.stats(), model: mlJury.current(), score: mlJury.score(), preds: mlJury.predictions({ limit: 150 }) }));
+      }
       if (url.pathname === '/belajar') {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
         return res.end(learningView());
@@ -124,6 +134,15 @@ createServer(async (req, res) => {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
         return res.end(html);
       }
+    }
+    if (req.method === 'POST' && url.pathname === '/api/ml/models') {
+      // Model baru dari layanan pelatih. Hanya dengan kunci ML_TOKEN, dan wajib lolos pemeriksaan hitungan.
+      if (!ML_TOKEN || req.headers['x-ml-token'] !== ML_TOKEN) return json(res, { error: 'kunci salah' }, 403);
+      const body = await readJson(req, 20e6);
+      const r = mlJury.saveModel(body);
+      if (r.error) console.log(new Date().toISOString(), '[ML JURI] model ditolak:', r.error);
+      else console.log(new Date().toISOString(), `[ML JURI] model baru #${r.id} dari ${body.rows} koin`);
+      return json(res, r, r.error ? 400 : 200);
     }
     if (req.method === 'POST' && url.pathname === '/api/block') {
       const body = await readJson(req);
@@ -264,7 +283,9 @@ function mlExport() {
       payload: 'data persis yang dikirim ke Haiku saat sinyal pertama (nama & simbol ditulis pembuat koin, perlakukan sebagai data)',
     },
     ringkasan: mlData.stats(),
-    sampel: mlData.rows(),
+    feature_version: FEATURE_VERSION,
+    feature_names: FEATURE_NAMES,
+    sampel: mlData.rows().map((r) => ({ ...r, features: toFeatures(r.payload) })),
   };
 }
 
@@ -316,12 +337,12 @@ function json(res, data, status = 200) {
   res.end(JSON.stringify(data));
 }
 
-function readJson(req) {
+function readJson(req, max = 1e4) {
   return new Promise((resolve) => {
     let d = '';
     req.on('data', (c) => {
       d += c;
-      if (d.length > 1e4) req.destroy();
+      if (d.length > max) req.destroy();
     });
     req.on('end', () => {
       try {

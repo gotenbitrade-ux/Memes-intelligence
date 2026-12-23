@@ -1,0 +1,84 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { predict, checkModel, createMlJury } from '../src/ml-jury.js';
+import { createMlData } from '../src/ml-data.js';
+import { FEATURE_NAMES, FEATURE_VERSION, toFeatures } from '../src/ml-features.js';
+import { juriHtml } from '../src/ml-page.js';
+
+const n = FEATURE_NAMES.length;
+const zeros = Array(n).fill(0);
+// Model kecil buatan tangan: fitur 0 = umur_menit
+const tree = (extra) => ({ feature: [0, 0, 0], threshold: [10, 0, 0], left: [1, -1, -1], right: [2, -1, -1], value: [0, 0, 0], ...extra });
+function model(extra = {}) {
+  const m = {
+    feature_version: FEATURE_VERSION, feature_names: FEATURE_NAMES,
+    lgbm: { trees: [tree({ default_left: [1, 0, 0], missing: [2, 0, 0], value: [0, -1, 1] })] },
+    rf: { trees: [tree({ missing_left: [0, 0, 0], value: [0, 0.2, 0.9] })] },
+    lr: { medians: zeros, mean: zeros, scale: Array(n).fill(1), coef: zeros, intercept: 1.5 },
+    ...extra,
+  };
+  if (!m.checks) {
+    const x = [20, ...zeros.slice(1)];
+    const p = predict(m, x);
+    m.checks = [{ x, lgbm: p.lgbm, rf: p.rf, lr: p.lr }];
+  }
+  return m;
+}
+
+test('hitung peluang: pohon, nilai kosong, gabungan berbobot, ragu', () => {
+  const m = model();
+  const hi = predict(m, [20, ...zeros.slice(1)]);
+  assert.ok(Math.abs(hi.lgbm - 1 / (1 + Math.exp(-1))) < 1e-12);
+  assert.equal(hi.rf, 0.9);
+  assert.ok(Math.abs(hi.lr - 1 / (1 + Math.exp(-1.5))) < 1e-12);
+  assert.ok(Math.abs(hi.combo - (0.5 * hi.lgbm + 0.3 * 0.9 + 0.2 * hi.lr)) < 1e-12);
+  assert.equal(hi.ragu, false);
+  // umur kosong: LightGBM ikut default_left (kiri), RF ikut missing_left (kanan) -> juri tidak sepakat
+  const miss = predict(m, [null, ...zeros.slice(1)]);
+  assert.ok(miss.lgbm < 0.5 && miss.rf > 0.5);
+  assert.equal(miss.ragu, true);
+  assert.equal(miss.buy, false);
+});
+
+test('model ditolak kalau fitur atau hitungan berbeda', () => {
+  assert.equal(checkModel(model()), null);
+  assert.match(checkModel(model({ feature_version: 99 })), /versi fitur/);
+  assert.match(checkModel(model({ feature_names: ['x'] })), /daftar fitur/);
+  assert.match(checkModel(model({ checks: [{ x: [20, ...zeros.slice(1)], lgbm: 0.1 }] })), /berbeda/);
+  assert.match(checkModel(model({ checks: [] })), /pemeriksaan/);
+});
+
+test('juri bayangan: menilai sekali saat sinyal, dinilai setelah hasil jelas, tampil di halaman', () => {
+  const db = new DatabaseSync(':memory:');
+  const ml = createMlData(db);
+  const jury = createMlJury(db);
+  const payload = { umur_sejak_lulus_menit: 20, mc_usd: 100000 };
+  assert.equal(jury.judge('Apump', 'A', payload, 1000), null); // belum ada model
+  assert.equal(jury.saveModel(model({ feature_version: 2 })).error !== undefined, true);
+  assert.equal(jury.saveModel(model()).ok, true);
+  ml.record({ mint: 'Apump', symbol: 'A', marketCapUsd: 100000, signalAt: 1000 }, payload, 1000);
+  const p = jury.judge('Apump', 'A', payload, 1000);
+  assert.ok(p.combo > 0.5);
+  assert.equal(jury.judge('Apump', 'A', payload, 2000), null);
+  assert.equal(jury.score(2000).graded, 0);
+  ml.track('Apump', 160000, false, 3000);
+  const s = jury.score(4000);
+  assert.equal(s.graded, 1);
+  assert.equal(s.combo.right, 1);
+  const html = juriHtml({ data: ml.stats(4000), model: jury.current(), score: s, preds: jury.predictions({ now: 4000 }) });
+  assert.match(html, /BELUM DIPAKAI/);
+  assert.match(html, /TP \+50%/);
+});
+
+test('fitur: nilai kosong tetap kosong, rasio dihitung', () => {
+  const x = toFeatures({ mc_usd: 100000, likuiditas_usd: 20000, beli_5m: 30, jual_5m: 10, holder: 'belum bisa dicek', tanda_detektor: ['trend1h'], label_detektor: 'kuat' });
+  const f = Object.fromEntries(FEATURE_NAMES.map((k, i) => [k, x[i]]));
+  assert.equal(f.likuiditas_per_mc, 0.2);
+  assert.equal(f.porsi_beli_5m, 0.75);
+  assert.equal(f.top10_pct, null);
+  assert.equal(f.lp_status, null);
+  assert.equal(f.tren_1jam, 1);
+  assert.equal(f.label_detektor, 3);
+  assert.equal(toFeatures(null).every((v) => v === null), true);
+});
