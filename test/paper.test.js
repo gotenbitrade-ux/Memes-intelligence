@@ -144,3 +144,22 @@ test('TP/SL: posisi lama tanpa TP/SL tidak dijual otomatis', () => {
   p.setPrice('M', 5, 1, 0);
   assert.equal(p.autoExit(0).length, 0);
 });
+
+test('recharge: saldo naik, untung/rugi tidak berubah, tercatat terpisah', () => {
+  const p = createPaper(new DatabaseSync(':memory:'), { startBalanceUsd: 100, resetBalanceUsd: 100, costPct: 0 });
+  p.setPrice('M', 1, 1, 0);
+  const pos = p.buy(coin, 100, 0);
+  p.setPrice('M', 0.7, 1, 0);
+  p.sell(pos.id, 1, 0);
+  p.recharge(100);
+  const s = p.summary();
+  assert.ok(Math.abs(s.cashUsd - 170) < 1e-9);
+  assert.ok(Math.abs(s.totalPnlUsd + 30) < 1e-9);
+  assert.equal(s.rechargedUsd, 100);
+  assert.equal(p.list().length, 1);
+  for (const bad of [0, -5, NaN, 'abc', 1e9]) assert.throws(() => p.recharge(bad), /isi ulang/);
+  p.reset();
+  assert.equal(p.summary().cashUsd, 100);
+  assert.equal(p.summary().rechargedUsd, 0); // hitungan mulai lagi, catatan lama tetap ada
+  assert.deepEqual(p.cashLog().map((c) => c.kind), ['reset', 'recharge']);
+});

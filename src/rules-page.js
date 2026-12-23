@@ -5,6 +5,7 @@ import { config as c } from './config.js';
 import { LP_WALLET_LIMIT } from './holders.js';
 
 export const CHANGELOG = [
+  ['2026-12-23', 'Paper trade manual: tombol Recharge untuk isi ulang saldo virtual (bawaan $100) dan saldo Reset menjadi $100, sebelumnya $500 (permintaan pemilik). Isi ulang dicatat terpisah dan tidak dihitung sebagai untung. Paper trade Haiku, sinyal, skor, dan label tidak berubah.'],
   ['2026-12-22', 'Kolom "Tentang" (tanda plus) di halaman Sedang bersinyal: penjelasan project dan tesis rumor dari Haiku (permintaan pemilik). Sumbernya deskripsi koin di blockchain, postingan X yang ditautkan pembuat koin, dan situsnya; Haiku tidak bisa mencari bebas di X. Sekali per koin, ikut batas biaya harian. Hanya bacaan: tidak dikirim ke juri dan tidak mengubah skor atau label.'],
   ['2026-12-22', 'Haiku kini menerima data pembakaran koin (total dibakar, dibakar dev, berapa kali) sebagai bahan penilaian (permintaan pemilik). Alasan: BUNK diturunkan ke LEMAH karena dev 0% dianggap sudah menjual semua, padahal wallet dev terbukti membeli lalu membakar. Tidak ada tambahan poin: pembakaran saja tidak boleh menaikkan label, dan skor serta saringan detektor tidak berubah.'],
   ['2026-12-22', 'Tanda 🔥 pembakaran koin di daftar dan panel koin (permintaan pemilik). Hijau "DEV" = wallet dev sendiri terbukti membakar koinnya; abu-abu = suplai berkurang tapi belum terbukti dev. Dicatat juga di tiap sinyal supaya nanti bisa diuji. Hanya tanda: skor, label, saringan, dan penilaian Haiku tidak berubah.'],
@@ -131,7 +132,8 @@ export function rulesHtml() {
       `Modal virtual awal $${c.paper.startBalanceUsd.toLocaleString('id-ID')}. Biaya + slippage ${c.paper.costPct}% tiap beli dan tiap jual. Harga dibaca langsung dari pool PumpSwap saat tombol ditekan (cadangan: DexScreener).`,
       'Beli koin yang sama berkali-kali digabung jadi satu posisi dengan harga rata-rata.',
       `Tiap pembelian otomatis dijual semua di +${c.paper.takeProfitPct}% atau ${c.paper.stopLossPct}% dari modal (sudah termasuk biaya), dicek tiap ${c.paper.exitCheckMs / 1000} detik. Kalau harga melompat, hasilnya bisa lewat dari batas itu. Tidak ada jual manual.`,
-      'Reset saldo tidak menghapus riwayat: posisi terbuka diarsipkan.',
+      `Reset saldo mengembalikan saldo ke $${c.paper.resetBalanceUsd} dan tidak menghapus riwayat: posisi terbuka diarsipkan.`,
+      'Recharge menambah saldo virtual. Tiap isi ulang tercatat di tab Ditutup dan tidak dihitung sebagai untung/rugi.',
     ]],
   ];
   const log = CHANGELOG.map(([d, t]) => `<li><span>${d}</span>${t}</li>`).join('');

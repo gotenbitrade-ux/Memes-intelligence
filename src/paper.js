@@ -8,6 +8,7 @@
 import { tx as runTx } from './tx.js';
 
 const MAX_PRICE_AGE_MS = 5 * 60 * 1000;
+const MAX_RECHARGE_USD = 10000;
 
 export function createPaper(db, { startBalanceUsd, resetBalanceUsd, costPct, takeProfitPct = null, stopLossPct = null }) {
   db.exec(`
@@ -23,6 +24,10 @@ export function createPaper(db, { startBalanceUsd, resetBalanceUsd, costPct, tak
       opened_at INTEGER, entry_price REAL, entry_mcap REAL, size_usd REAL,
       tokens REAL, tokens_left REAL, realized_usd REAL,
       peak_price REAL, status TEXT, closed_at INTEGER
+    );
+    -- Buku kas: isi ulang dan reset saldo, terpisah dari untung/rugi trade
+    CREATE TABLE IF NOT EXISTS paper_cash_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, kind TEXT, usd REAL, cash_before REAL, cash_after REAL
     );
     CREATE INDEX IF NOT EXISTS idx_paper_status ON paper_positions(status);
   `);
@@ -44,6 +49,10 @@ export function createPaper(db, { startBalanceUsd, resetBalanceUsd, costPct, tak
     account: db.prepare('SELECT * FROM paper_account WHERE id = 1'),
     setCash: db.prepare('UPDATE paper_account SET cash = ? WHERE id = 1'),
     reset: db.prepare('UPDATE paper_account SET cash = ?, start = ? WHERE id = 1'),
+    logCash: db.prepare('INSERT INTO paper_cash_log (at, kind, usd, cash_before, cash_after) VALUES (?, ?, ?, ?, ?)'),
+    cashLog: db.prepare('SELECT * FROM paper_cash_log ORDER BY id DESC LIMIT 300'),
+    recharged: db.prepare(`SELECT COALESCE(SUM(usd), 0) AS usd, COUNT(*) AS n FROM paper_cash_log WHERE kind = 'recharge'
+      AND id > COALESCE((SELECT MAX(id) FROM paper_cash_log WHERE kind = 'reset'), 0)`),
     insert: db.prepare(`INSERT INTO paper_positions (mint, symbol, name, signal_level, pair_url, opened_at,
       entry_price, entry_mcap, size_usd, tokens, tokens_left, realized_usd, peak_price, status)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'open')`),
@@ -191,10 +200,26 @@ export function createPaper(db, { startBalanceUsd, resetBalanceUsd, costPct, tak
   function reset() {
     tx(() => {
       const usd = resetBalanceUsd > 0 ? resetBalanceUsd : q.account.get().start;
-      q.archiveOpen.run(Date.now());
+      const now = Date.now();
+      q.logCash.run(now, 'reset', usd, q.account.get().cash, usd);
+      q.archiveOpen.run(now);
       q.reset.run(usd, usd);
     });
   }
+
+  // Isi ulang saldo virtual. Modal (start) ikut naik sebesar isi ulang, jadi untung/rugi tidak berubah.
+  function recharge(usd, now = Date.now()) {
+    usd = Math.round(Number(usd) * 100) / 100;
+    if (!(usd >= 1 && usd <= MAX_RECHARGE_USD)) throw new Error(`Jumlah isi ulang harus $1 sampai $${MAX_RECHARGE_USD}.`);
+    return tx(() => {
+      const acc = q.account.get();
+      q.reset.run(acc.cash + usd, acc.start + usd);
+      q.logCash.run(now, 'recharge', usd, acc.cash, acc.cash + usd);
+      return { usd, cashUsd: acc.cash + usd };
+    });
+  }
+
+  const cashLog = () => q.cashLog.all();
 
   function view(r) {
     const last = r.last_price ?? r.peak_price ?? r.entry_price;
@@ -221,9 +246,12 @@ export function createPaper(db, { startBalanceUsd, resetBalanceUsd, costPct, tak
     const open = all.filter((p) => p.status === 'open');
     const closed = all.filter((p) => p.status === 'closed');
     const holdings = open.reduce((a, p) => a + p.hold_usd, 0);
+    const rc = q.recharged.get(); // isi ulang sejak reset terakhir
     const wins = closed.filter((p) => p.pnl_usd > 0).length;
     return {
-      startBalanceUsd: acc.start,
+      startBalanceUsd: acc.start, // saldo awal + isi ulang
+      rechargedUsd: rc.usd,
+      recharges: rc.n,
       cashUsd: acc.cash,
       holdingsUsd: holdings,
       equityUsd: acc.cash + holdings,
@@ -240,5 +268,5 @@ export function createPaper(db, { startBalanceUsd, resetBalanceUsd, costPct, tak
     return q.openMints.all().map((r) => r.mint);
   }
 
-  return { setPrice, buy, sell, autoExit, mergeDuplicates, reset, list, summary, openMints };
+  return { setPrice, buy, sell, autoExit, mergeDuplicates, reset, recharge, cashLog, list, summary, openMints };
 }

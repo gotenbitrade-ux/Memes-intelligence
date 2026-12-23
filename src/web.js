@@ -95,7 +95,7 @@ createServer(async (req, res) => {
       if (url.pathname === '/api/summary') return json(res, { ...store.summary(), version: VERSION });
       if (url.pathname === '/api/smart') return json(res, smart.list());
       if (url.pathname === '/api/paper') await refreshOpenPositions();
-      if (url.pathname === '/api/paper') return json(res, { summary: paper.summary(), positions: paper.list(), pin: !!PIN, resetUsd: config.paper.resetBalanceUsd, tpPct: config.paper.takeProfitPct, slPct: config.paper.stopLossPct });
+      if (url.pathname === '/api/paper') return json(res, { summary: paper.summary(), positions: paper.list(), cashLog: paper.cashLog(), rechargeUsd: config.paper.rechargeUsd, pin: !!PIN, resetUsd: config.paper.resetBalanceUsd, tpPct: config.paper.takeProfitPct, slPct: config.paper.stopLossPct });
       if (url.pathname === '/api/belajar/export') {
         // Unduh semua data belajar (tanpa API key) untuk cadangan atau untuk model AI berikutnya
         const day = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
@@ -160,6 +160,7 @@ createServer(async (req, res) => {
       }
       // Jual manual ditiadakan (keputusan pemilik): hanya TP/SL yang menutup posisi, supaya uji sinyal tidak tercampur emosi
       if (url.pathname === '/api/paper/sell') return json(res, { error: 'Jual manual sudah ditiadakan. Posisi ditutup otomatis oleh TP/SL.' }, 403);
+      if (url.pathname === '/api/paper/recharge') return json(res, paper.recharge(body.usd));
       if (url.pathname === '/api/paper/reset') {
         paper.reset();
         return json(res, { ok: true });
@@ -237,7 +238,7 @@ function exportData() {
     evaluasi_harian: haiku.reports(1000),
     jurnal: haiku.journal({ limit: 100000 }),
     paper_trade_haiku: { ringkasan: haikuPaper.summary(), posisi: all('SELECT * FROM haiku_paper_positions ORDER BY opened_at') },
-    paper_trade_manual: { ringkasan: paper.summary(), posisi: all('SELECT * FROM paper_positions ORDER BY opened_at') },
+    paper_trade_manual: { ringkasan: paper.summary(), isi_ulang_dan_reset: all('SELECT * FROM paper_cash_log ORDER BY id'), posisi: all('SELECT * FROM paper_positions ORDER BY opened_at') },
     catatan_sinyal_detektor: store.signalLog(),
     // Ditolak karena holder terlalu rata, tidak pernah bersinyal: apakah aturan itu benar?
     koin_ditolak_holder_rata: store.screenedLog().map((r) => ({ ...r, outcome: outcome(r), mult: maxMult(r) })),

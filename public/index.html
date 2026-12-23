@@ -108,7 +108,7 @@
   .port { background:linear-gradient(135deg, #17261e, var(--card)); border:1px solid var(--line); border-radius:var(--radius); padding:16px; margin-bottom:12px; display:flex; flex-wrap:wrap; gap:16px; align-items:flex-end; }
   .port .big { font-size:30px; font-weight:800; }
   .port span { color:var(--dim); font-size:12px; display:block; }
-  .port .reset { margin-left:auto; }
+  .port .acts { margin-left:auto; display:flex; gap:8px; }
   .sells { display:flex; gap:6px; }
   .sells .btn { flex:1; padding:11px 4px; font-size:13px; white-space:nowrap; }
 
@@ -661,7 +661,7 @@ async function loadPaper() {
   header(sum);
   const s = d.summary;
   const imgs = Object.fromEntries(coins.map((c) => [c.mint, c.image_url]));
-  $('rules').textContent = `Paper trade manual · modal awal ${money(s.startBalanceUsd)} · biaya + slippage ${s.costPct}% tiap beli dan jual · beli dari kartu koin di tab lain.`;
+  $('rules').textContent = `Paper trade manual · modal awal ${money(s.startBalanceUsd - s.rechargedUsd)} · biaya + slippage ${s.costPct}% tiap beli dan jual · beli dari kartu koin di tab lain.`;
   const open = d.positions.filter((p) => p.status === 'open');
   const closed = d.positions.filter((p) => p.status !== 'open').sort((a, b) => (b.closed_at || 0) - (a.closed_at || 0));
   // Panel dan tab harus digambar dalam satu kali isi: innerHTML dilewati kalau isinya sama,
@@ -672,14 +672,22 @@ async function loadPaper() {
     <div><span>Saldo tunai</span><b style="font-size:20px">${money(s.cashUsd)}</b></div>
     <div><span>Posisi terbuka</span><b style="font-size:20px">${s.open}</b></div>
     <div><span>Win rate</span><b style="font-size:20px">${s.winRate == null ? '-' : Math.round(s.winRate * 100) + '%'}</b><span>${s.wins}/${s.closed} ditutup untung</span></div>
-    <button class="btn ghost reset" id="reset">Reset saldo</button>
+    ${s.recharges ? `<div><span>Isi ulang</span><b style="font-size:20px">${money(s.rechargedUsd)}</b><span>${s.recharges}×, bukan untung</span></div>` : ''}
+    <div class="acts"><button class="btn buy" id="recharge">Recharge</button><button class="btn ghost" id="reset">Reset saldo</button></div>
   </div>
   <div class="subtabs"><button data-pt="open" class="${paperTab === 'open' ? 'on' : ''}">Terbuka <small>${open.length}</small></button><button data-pt="closed" class="${paperTab === 'closed' ? 'on' : ''}">Ditutup <small>${closed.length}</small></button></div>`;
+  $('recharge').onclick = (e) => {
+    const v = prompt('Isi ulang saldo virtual berapa dolar?', d.rechargeUsd);
+    if (v == null) return;
+    act(e.target, () => post('/api/paper/recharge', { usd: Number(v.replace(',', '.').replace(/[^0-9.]/g, '')) }));
+  };
   $('reset').onclick = (e) => { if (confirm(`Reset saldo ke $${d.resetUsd || d.summary.startBalanceUsd}? Posisi terbuka diarsipkan, riwayat tetap disimpan untuk evaluasi.`)) act(e.target, () => post('/api/paper/reset', {})); };
   $('port').querySelectorAll('[data-pt]').forEach((b) => (b.onclick = () => { paperTab = b.dataset.pt; load(); }));
   if (paperTab === 'closed') {
     $('grid').classList.add('list');
-    $('grid').innerHTML = closed.length ? closed.map((p) => closedRow({ ...p, image_url: imgs[p.mint] })).join('') : '<div class="empty">📜 Belum ada trade yang ditutup.</div>';
+    const hist = [...closed.map((p) => ({ at: p.closed_at || 0, html: closedRow({ ...p, image_url: imgs[p.mint] }) })),
+      ...d.cashLog.map((c) => ({ at: c.at, html: cashRow(c) }))].sort((a, b) => b.at - a.at);
+    $('grid').innerHTML = hist.length ? hist.map((h) => h.html).join('') : '<div class="empty">📜 Belum ada trade yang ditutup.</div>';
     return;
   }
   $('grid').classList.remove('list');
@@ -692,6 +700,13 @@ function agoLong(ms) {
   if (!ms) return '-';
   const m = Math.floor((Date.now() - ms) / 60000);
   return m < 1 ? 'baru saja' : m < 60 ? m + 'm yang lalu' : m < 1440 ? Math.floor(m / 60) + 'j yang lalu' : Math.floor(m / 1440) + 'h yang lalu';
+}
+function cashRow(c) {
+  const isi = c.kind === 'recharge';
+  return `<div class="row"><div class="av">${isi ? '🔋' : '🔄'}</div>
+    <div class="rmid"><div class="rl1"><span class="n">${isi ? 'Isi ulang saldo' : 'Reset saldo'}</span></div>
+      <div class="rl2"><span>${agoLong(c.at)} · saldo ${money(c.cash_before)} → ${money(c.cash_after)}</span></div></div>
+    <div class="rr"><div class="pnl">${isi ? '+' : ''}${money(c.usd)}</div><div class="pp">bukan untung/rugi</div></div></div>`;
 }
 function closedRow(p) {
   const up = (p.pnl_usd || 0) >= 0;
