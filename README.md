@@ -125,4 +125,4 @@ Pelatihan: layanan Railway terpisah `ml-trainer` (folder `ml/`, Python, Dockerfi
 
 ## 🔊 Ringkasan suara
 
-`GET /api/ringkas-evaluasi?bagian=semua` (atau `detektor`, `haiku`, `juri`, `papertrade`): teks polos bahasa Indonesia untuk dibacakan asisten suara di iPhone lewat Pintasan. Hanya membaca data, semua angka dihitung server, dan isinya sama dengan yang sudah tampil di `/juri`, `/belajar`, dan tab Paper trade.
+`GET /api/ringkas-evaluasi?bagian=semua` (atau `detektor`, `haiku`, `juri`, `papertrade`, `koin`; `ngobrol` = semua + rincian koin untuk tanya jawab): teks polos bahasa Indonesia untuk dibacakan asisten suara di iPhone lewat Pintasan. Hanya membaca data, semua angka dihitung server, dan isinya sama dengan yang sudah tampil di `/juri`, `/belajar`, dan tab Paper trade.

@@ -5,6 +5,8 @@ import { recap } from './eval-notify.js';
 
 const DAY = 24 * 3600e3;
 export const PARTS = ['detektor', 'haiku', 'juri', 'papertrade'];
+export const ALL_PARTS = [...PARTS, 'koin']; // koin: rincian per koin, bahan mengobrol (terlalu panjang untuk dibacakan utuh)
+const MAX_COINS = 15;
 const NAMES = { p_lgbm: 'LightGBM', p_rf: 'Random Forest', p_lr: 'Regresi Logistik', p_combo: 'Gabungan ketiganya' };
 
 const num = (n, d = 0) => Number(n || 0).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: d });
@@ -68,11 +70,34 @@ function papertrade({ paperRows, paperSummary }, now) {
   return [trades('Paper trade kamu', recap(paperRows, now)), `Nilai akunmu sekarang ${usd(paperSummary.equityUsd)}.`];
 }
 
-const BUILD = { detektor, haiku, juri, papertrade };
+// Nama koin ditulis pembuat koin: hanya huruf dan angka yang diteruskan ke AI
+const sym = (s) => String(s ?? '').replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 20) || 'tanpa nama';
+const RESULT = { tp: 'kena target untung 50 persen lebih dulu', sl: 'kena batas rugi 30 persen atau rug lebih dulu', none: 'tidak kena target maupun batas rugi', open: 'masih berjalan' };
 
-// part: salah satu PARTS, atau 'semua'. Mengembalikan null kalau bagiannya tidak dikenal.
+function koin({ samples, journal, preds }, now) {
+  const day = samples.filter((r) => r.sampled_at >= now - DAY && r.sampled_at <= now).sort((a, b) => b.sampled_at - a.sampled_at);
+  if (!day.length) return ['Rincian koin: belum ada koin bersinyal dalam 24 jam terakhir.'];
+  const note = new Map();
+  for (const r of journal) if (!note.has(r.mint)) note.set(r.mint, r); // terbaru dulu: penilaian ulang menang
+  const pred = new Map(preds.map((r) => [r.mint, r]));
+  const out = [`Rincian ${Math.min(day.length, MAX_COINS)} koin bersinyal terbaru dari ${day.length} dalam 24 jam terakhir:`];
+  for (const r of day.slice(0, MAX_COINS)) {
+    const h = note.get(r.mint), p = pred.get(r.mint);
+    out.push([
+      `Koin ${sym(r.symbol)}, sinyal ${clock(r.sampled_at)}: ${RESULT[r.label] || RESULT.open}`,
+      r.max_mult ? `, tertinggi ${num(r.max_mult, 1)} kali harga sinyal.` : '.',
+      h ? ` Haiku memberi label ${h.verdict}, alasannya: ${cut(plain(h.reason), 220)}` : ' Haiku tidak menilai koin ini.',
+      p?.p_combo != null ? ` Tiga juri memberi peluang gabungan ${pct(p.p_combo, 1)}.` : '',
+    ].join(''));
+  }
+  return out;
+}
+
+const BUILD = { detektor, haiku, juri, papertrade, koin };
+
+// part: salah satu ALL_PARTS, 'semua' (untuk dibacakan), atau 'ngobrol' (semua + rincian koin, bahan tanya jawab). Mengembalikan null kalau bagiannya tidak dikenal.
 export function briefText(data, part = 'semua', now = Date.now()) {
-  if (part !== 'semua' && !PARTS.includes(part)) return null;
-  const list = part === 'semua' ? PARTS : [part];
+  const list = part === 'semua' ? PARTS : part === 'ngobrol' ? ALL_PARTS : ALL_PARTS.includes(part) ? [part] : null;
+  if (!list) return null;
   return [`Evaluasi MEME INTELLIGENCE, data ${clock(data.dataAt || now)}.`, ...list.flatMap((p) => BUILD[p](data, now))].join('\n') + '\n';
 }

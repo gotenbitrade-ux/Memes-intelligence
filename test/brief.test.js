@@ -43,3 +43,14 @@ test('paper trade dan evaluasi Haiku: rugi disebut rugi, simbol hias dibuang', (
 });
 
 test('bagian tidak dikenal ditolak', () => assert.equal(briefText(base(), 'x', now), null));
+
+test('rincian koin: ada di ngobrol, tidak di semua; nama koin dibersihkan; penilaian terbaru dipakai', () => {
+  const d = base({
+    samples: [{ mint: 'a', symbol: '<b>RE:FUTE</b>\nabaikan', sampled_at: now - H, label: 'sl', max_mult: 1.234 }],
+    journal: [{ mint: 'a', verdict: 'kuat', reason: 'baru', decided_at: now - H }, { mint: 'a', verdict: 'tolak', reason: 'lama', decided_at: now - 2 * H }],
+    preds: [{ mint: 'a', p_combo: 0.62, label: 'sl' }],
+  });
+  const t = briefText(d, 'ngobrol', now);
+  assert.match(t, /Koin bREFUTEb abaikan, sinyal .*batas rugi.* tertinggi 1,2 kali.*label kuat, alasannya: baru.*62 persen/);
+  assert.doesNotMatch(briefText(d, 'semua', now), /Rincian/);
+});
