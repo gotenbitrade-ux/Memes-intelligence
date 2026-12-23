@@ -108,7 +108,23 @@ function haikuPaperSection(hp, cfg) {
 </section>`;
 }
 
-export function learningHtml({ cfg, usage, metrics, lessons, reports, journal, overBudget, pin = false, hp = null }) {
+// Data latih juri ML: hanya pencatatan, belum ada model yang menilai
+function mlSection(ml) {
+  if (!ml) return '';
+  return `<section>
+  <h2>🧪 Data latih juri ML <small>pencatatan saja, belum menilai</small></h2>
+  <div class="mini">
+    <div><span>Dicatat saat sinyal</span><b>${ml.live}</b> <small class="d">${ml.liveLabeled} sudah ada hasil</small></div>
+    <div><span>Salinan sinyal lama</span><b>${ml.backfill}</b></div>
+    <div><span>TP +50% dulu</span><b class="g">${ml.tp}</b></div>
+    <div><span>SL -30% / rug dulu</span><b class="r">${ml.sl}</b></div>
+    <div><span>Tidak kena keduanya</span><b>${ml.none}</b> <small class="d">${ml.open} masih berjalan</small></div>
+  </div>
+  <p class="note">Tiap koin bersinyal dicatat sekali dengan data yang sama dengan Haiku, lalu diikuti 24 jam. Regresi logistik bisa mulai dicoba sebagai juri bayangan setelah sekitar 150–200 sampel punya hasil, tiga model di sekitar 400–500. Data: <a href="/api/ml/samples">/api/ml/samples</a>.</p>
+</section>`;
+}
+
+export function learningHtml({ cfg, usage, metrics, lessons, reports, journal, overBudget, pin = false, hp = null, ml = null }) {
   const t = usage.today;
   const status = !cfg.enabled
     ? `<span class="pill d">⏸️ Belum aktif</span><p class="note">Haiku menyala setelah <b>ANTHROPIC_API_KEY</b> diisi di Variables server (Railway). Jangan tempel key di chat atau di kode.</p>`
@@ -193,6 +209,8 @@ export function learningHtml({ cfg, usage, metrics, lessons, reports, journal, o
 </section>
 
 ${haikuPaperSection(hp, cfg)}
+
+${mlSection(ml)}
 
 <section>
   <h2>🧭 Cara Haiku belajar</h2>

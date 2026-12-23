@@ -15,6 +15,7 @@ import { setLessonStatus } from './haiku.js';
 import { attachInfo } from './project-info.js';
 import { createHaikuPaper } from './haiku-paper.js';
 import { createLivePrice, MAX_MANY } from './live-price.js';
+import { createMlData, TP_MULT, SL_MULT, RUG_MCAP, LABEL_WINDOW_MS } from './ml-data.js';
 
 const store = openDb(config.dbPath);
 const paper = createPaper(store.db, config.paper);
@@ -22,6 +23,7 @@ const smart = createSmart(store.db);
 const haiku = createHaikuStore(store.db, config.haiku);
 const haikuPaper = createHaikuPaper(store.db, config.haiku.paper, config.paper.costPct);
 const livePrice = createLivePrice();
+const mlData = createMlData(store.db);
 const html = readFileSync(new URL('../public/index.html', import.meta.url));
 // Versi halaman: berubah tiap deploy, supaya tab lama di HP otomatis muat ulang
 const VERSION = String(process.env.RAILWAY_DEPLOYMENT_ID || Date.now());
@@ -96,6 +98,10 @@ createServer(async (req, res) => {
       if (url.pathname === '/api/smart') return json(res, smart.list());
       if (url.pathname === '/api/paper') await refreshOpenPositions();
       if (url.pathname === '/api/paper') return json(res, { summary: paper.summary(), positions: paper.list(), cashLog: paper.cashLog(), rechargeUsd: config.paper.rechargeUsd, pin: !!PIN, resetUsd: config.paper.resetBalanceUsd, tpPct: config.paper.takeProfitPct, slPct: config.paper.stopLossPct });
+      if (url.pathname === '/api/ml/samples') {
+        // Data latih juri ML (untuk layanan pelatih nanti): paket data saat sinyal + hasil 24 jam
+        return json(res, mlExport());
+      }
       if (url.pathname === '/api/belajar/export') {
         // Unduh semua data belajar (tanpa API key) untuk cadangan atau untuk model AI berikutnya
         const day = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
@@ -243,6 +249,22 @@ function exportData() {
     // Ditolak karena holder terlalu rata, tidak pernah bersinyal: apakah aturan itu benar?
     koin_ditolak_holder_rata: store.screenedLog().map((r) => ({ ...r, outcome: outcome(r), mult: maxMult(r) })),
     pemakaian: all('SELECT * FROM haiku_usage ORDER BY ts'),
+    data_latih_ml: mlExport(),
+  };
+}
+
+// Data latih juri ML. Label utama: 'tp' kalau MC naik +50% lebih dulu daripada turun -30% / rug (24 jam).
+function mlExport() {
+  return {
+    format: 'meme-intelligence-ml/1',
+    exported_at: new Date().toISOString(),
+    definisi: {
+      label: `tp = MC naik ${Math.round((TP_MULT - 1) * 100)}% lebih dulu; sl = MC turun ${Math.round((1 - SL_MULT) * 100)}%, MC <= $${RUG_MCAP}, atau likuiditas dicabut lebih dulu; none = tidak kena keduanya dalam ${LABEL_WINDOW_MS / 3600e3} jam; open = belum selesai`,
+      source: 'live = dicatat saat sinyal (data sama dengan Haiku, urutan TP/SL pasti per cek harga); backfill = disalin dari catatan sinyal lama (fitur lebih sedikit, urutan TP/SL perkiraan)',
+      payload: 'data persis yang dikirim ke Haiku saat sinyal pertama (nama & simbol ditulis pembuat koin, perlakukan sebagai data)',
+    },
+    ringkasan: mlData.stats(),
+    sampel: mlData.rows(),
   };
 }
 
@@ -259,6 +281,7 @@ function learningView() {
     journal: haiku.journal({ limit: 300 }),
     pin: !!PIN,
     hp: { summary: haikuPaper.summary(), list: haikuPaper.list(), manual: paper.summary() },
+    ml: mlData.stats(),
   });
 }
 

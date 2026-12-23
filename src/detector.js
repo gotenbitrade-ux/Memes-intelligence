@@ -24,6 +24,8 @@ import { createJudge, rejudgeInfo } from './haiku.js';
 import { createEvalNotifier } from './eval-notify.js';
 import { createProjectInfo } from './project-info.js';
 import { createHaikuPaper } from './haiku-paper.js';
+import { createMlData } from './ml-data.js';
+import { coinPayload } from './haiku.js';
 
 const store = openDb(config.dbPath);
 const tracker = createTracker(config);
@@ -47,6 +49,14 @@ const judge = createJudge({
     await labelNotify.check(fresh, { reason: d.reason, setup: d.setup, redFlags: d.redFlags, paper }).catch((e) => log('telegram error', e?.message || e));
   },
 });
+// Data latih juri ML: hanya mencatat (paket data sama dengan Haiku + hasil 24 jam), tidak mengubah keputusan apa pun
+const mlData = createMlData(store.db);
+try {
+  const n = mlData.backfill();
+  if (n) console.log(new Date().toISOString(), `[ML DATA] ${n} sinyal lama disalin sebagai backfill`);
+} catch (e) {
+  console.log(new Date().toISOString(), '[ML DATA] backfill gagal', e?.message || e);
+}
 const smartHolderQueue = new Map(); // mint -> pairAddress (koin dibeli smart money, perlu cek holder)
 const telegram = createTelegram(store.db, { log: (...a) => console.log(new Date().toISOString(), ...a) });
 const SITE_URL = process.env.SITE_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : '');
@@ -158,6 +168,7 @@ async function poll() {
         if (known && !known.aiVerdict && known.signalAt) known.aiVerdict = haiku.verdictOf(mint);
         if (snap.rugged && store.markRug(mint)) log(`[RUG] ${snap.symbol} ${mint} likuiditas dicabut`);
         store.trackScreened(mint, snap.marketCapUsd, snap.rugged);
+        mlData.track(mint, snap.marketCapUsd, snap.rugged);
         const c = tracker.onSnapshot(mint, snap);
         if (c && !c.signalAt && onlyFlat(c.holderBad)) store.logScreened(tracker.metrics(c));
         if (c?.honeypot) {
@@ -171,6 +182,13 @@ async function poll() {
           const m = tracker.metrics(c);
           store.logSignal(m);
           store.trackSignal(m);
+          if (mlData.wants(m)) {
+            try {
+              if (mlData.record(m, coinPayload(m, smart.attach([{ mint }])[0]?.smart || []))) log(`[ML DATA] dicatat ${m.symbol} ${mint}`);
+            } catch (e) {
+              log('[ML DATA] gagal mencatat', e?.message || e);
+            }
+          }
           // Juri AI: tiap koin bersinyal dinilai Haiku satu kali (tidak menunggu, tidak menghambat detektor)
           if (judge.enabled && c.status !== 'watching' && !haiku.hasJudged(mint)) judge.judge(m, smart.attach([{ mint }])[0]?.smart || []);
           // Penilaian ulang (maks satu kali): detektor KUAT dengan data lebih lengkap, tapi label tertahan penilaian lama

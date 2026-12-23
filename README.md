@@ -106,3 +106,9 @@ Halaman `/belajar` (tombol 📚 di pojok kanan atas): pusat belajar dan jurnal j
 - **Evaluasi harian** dan **jurnal keputusan**: tiap koin yang dinilai, dengan label, setup, alasan, tanda bahaya, dan hasilnya (diikuti 48 jam).
 
 Haiku aktif hanya kalau `ANTHROPIC_API_KEY` diisi di Variables Railway. Pengaman: satu koin dinilai sekali, stop otomatis di `HAIKU_DAILY_USD` (default $0,20) atau `HAIKU_MAX_CALLS` (default 100) per hari. Pakai saldo kecil tanpa isi ulang otomatis di akun Anthropic.
+
+## 🧪 Data latih juri ML (pencatatan saja)
+
+Tiap koin yang bersinyal dicatat sekali di tabel `ml_samples`: paket data yang sama persis dengan yang dikirim ke Haiku, diambil saat sinyal pertama. Harganya diikuti 24 jam, dan jam pertama kali MC kena +30%, +50% (TP), -30% (SL), MC ≤ $5K, atau likuiditas dicabut ikut dicatat. Label: `tp` (TP +50% lebih dulu), `sl` (SL -30% / rug lebih dulu), `none` (24 jam tanpa keduanya). Sinyal lama yang punya ciri koin disalin sekali sebagai `backfill` (fitur lebih sedikit, urutan TP/SL perkiraan).
+
+Belum ada model yang menilai dan tidak ada keputusan yang berubah. Data: `/api/ml/samples` (juga ikut di unduhan Learning Center), jumlahnya terlihat di `/belajar`.
