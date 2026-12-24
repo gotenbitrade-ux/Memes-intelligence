@@ -24,6 +24,10 @@ from sklearn.linear_model import LogisticRegression
 
 WEIGHTS = {"lgbm": 0.5, "rf": 0.3, "lr": 0.2}  # sama dengan src/ml-jury.js
 MIN_ROWS = int(os.environ.get("ML_MIN_ROWS", "30"))
+# Catatan koin bersinyal diberi bobot lebih besar supaya foto semua koin lulus (yang jauh lebih banyak dan kebanyakan gagal)
+# tidak menenggelamkannya: bobot sinyal = jumlah catatan lulus / jumlah catatan sinyal, jadi kedua kelompok sama berat.
+# Batas 1-10. ML_SIGNAL_WEIGHT mengganti angka otomatis ini.
+MAX_SIGNAL_WEIGHT = 10.0
 SEED = 42
 
 
@@ -69,23 +73,34 @@ def dataset(d):
 
 
 # ---------- tiga juri ----------
-def fit_lgbm(X, y):
+def signal_weights(sig):
+    n_sig, n_mkt = int(sig.sum()), int((~sig).sum())
+    env = os.environ.get("ML_SIGNAL_WEIGHT")
+    if env:
+        w = float(env)
+    else:
+        w = n_mkt / n_sig if n_sig else 1.0
+    w = min(MAX_SIGNAL_WEIGHT, max(1.0, w))
+    return np.where(sig, w, 1.0), w
+
+
+def fit_lgbm(X, y, sw=None):
     m = lgb.LGBMClassifier(
         n_estimators=150, learning_rate=0.05, num_leaves=7, max_depth=3,
         min_child_samples=max(5, len(y) // 20), subsample=0.8, subsample_freq=1,
         colsample_bytree=0.8, reg_lambda=1.0, random_state=SEED, verbose=-1, n_jobs=1,
     )
-    m.fit(X, y)
+    m.fit(X, y, sample_weight=sw)
     return m
 
 
-def fit_rf(X, y):
+def fit_rf(X, y, sw=None):
     m = RandomForestClassifier(n_estimators=200, max_depth=5, min_samples_leaf=5, random_state=SEED, n_jobs=1)
-    m.fit(X, y)
+    m.fit(X, y, sample_weight=sw)
     return m
 
 
-def fit_lr(X, y):
+def fit_lr(X, y, sw=None):
     med = np.nanmedian(np.where(np.isnan(X).all(axis=0, keepdims=True), 0.0, X), axis=0)
     med = np.where(np.isnan(med), 0.0, med)
     Xi = np.where(np.isnan(X), med, X)
@@ -93,7 +108,7 @@ def fit_lr(X, y):
     scale = Xi.std(axis=0)
     scale = np.where(scale == 0, 1.0, scale)
     m = LogisticRegression(alpha=1 / 0.3, max_iter=5000)
-    m.fit((Xi - mean) / scale, y)
+    m.fit((Xi - mean) / scale, y, sample_weight=sw)
     return {"model": m, "medians": med, "mean": mean, "scale": scale}
 
 
@@ -102,8 +117,8 @@ def lr_proba(lr, X):
     return lr["model"].predict_proba((Xi - lr["mean"]) / lr["scale"])[:, 1]
 
 
-def fit_all(X, y):
-    return {"lgbm": fit_lgbm(X, y), "rf": fit_rf(X, y), "lr": fit_lr(X, y)}
+def fit_all(X, y, sw=None):
+    return {"lgbm": fit_lgbm(X, y, sw), "rf": fit_rf(X, y, sw), "lr": fit_lr(X, y, sw)}
 
 
 def proba_all(models, X):
@@ -218,7 +233,7 @@ def main():
     holdout = None
     holdout_sinyal = None
     if len(rows) - cut >= 10 and 0 < y[:cut].sum() < cut:
-        tm = fit_all(X[:cut], y[:cut])
+        tm = fit_all(X[:cut], y[:cut], signal_weights(sig[:cut])[0])
         p = proba_all(tm, X[cut:])
         p["combo"] = combo(p)
         holdout = score(p, y[cut:])
@@ -229,7 +244,9 @@ def main():
             holdout_sinyal = score({k: v[m] for k, v in p.items()}, y[cut:][m])
             log("uji khusus koin bersinyal:", json.dumps(holdout_sinyal))
 
-    models = fit_all(X, y)
+    sw, w_sig = signal_weights(sig)
+    log(f"bobot catatan sinyal: {w_sig:.2f} (catatan semua koin lulus: 1)")
+    models = fit_all(X, y, sw)
     p_all = proba_all(models, X)
     # Contoh pemeriksaan: web harus menghitung angka yang sama persis
     idx = sorted(set(list(range(min(10, len(rows)))) + list(np.argsort(-np.isnan(X).sum(axis=1))[:10])
@@ -245,6 +262,7 @@ def main():
         "holdout": holdout,
         "holdout_sinyal": holdout_sinyal,
         "rows_sinyal": int(sig.sum()),
+        "signal_weight": w_sig,
         "versions": {"lightgbm": lgb.__version__, "sklearn": sklearn.__version__, "numpy": np.__version__},
         "lgbm": export_lgbm(models["lgbm"]),
         "rf": export_rf(models["rf"]),

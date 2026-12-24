@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { predict, checkModel, createMlJury } from '../src/ml-jury.js';
+import { predict, checkModel, createMlJury, decide } from '../src/ml-jury.js';
 import { createMlData } from '../src/ml-data.js';
 import { FEATURE_NAMES, FEATURE_VERSION, toFeatures, marketPayload } from '../src/ml-features.js';
 import { juriHtml } from '../src/ml-page.js';
@@ -39,6 +39,29 @@ test('hitung peluang: pohon, nilai kosong, gabungan berbobot, ragu', () => {
   assert.ok(miss.lgbm < 0.5 && miss.rf > 0.5);
   assert.equal(miss.ragu, true);
   assert.equal(miss.buy, false);
+});
+
+test('ragu hanya di dekat ambang beli; semua juri menolak = tolak, bukan ragu', () => {
+  // seperti JESUS: 40/42/11 -> gabungan 35%, selisih 31 poin, tapi semua < 50%
+  assert.deepEqual([decide({ lgbm: 0.4, rf: 0.42, lr: 0.11 }).ragu, decide({ lgbm: 0.4, rf: 0.42, lr: 0.11 }).buy], [false, false]);
+  // seperti KEKIUS: 60/39/66 -> gabungan 55%, juri beda sisi: ragu
+  assert.equal(decide({ lgbm: 0.6, rf: 0.39, lr: 0.66 }).ragu, true);
+  // seperti REFUTE: 73/56/54 -> gabungan 64%, sepakat: akan beli
+  const r = decide({ lgbm: 0.73, rf: 0.56, lr: 0.54 });
+  assert.deepEqual([r.ragu, r.buy], [false, true]);
+  // ragu tetap memblokir beli
+  assert.equal(decide({ lgbm: 0.9, rf: 0.45, lr: 0.3 }).buy, false);
+  assert.equal(decide({}), null);
+});
+
+test('penilaian lama dibaca ulang dengan aturan ragu terbaru', () => {
+  const db = new DatabaseSync(':memory:');
+  const jury = createMlJury(db);
+  db.prepare(`INSERT INTO ml_predictions (mint, symbol, at, model_id, p_lgbm, p_rf, p_lr, p_combo, spread, ragu, buy)
+    VALUES ('J', 'JESUS', 1, 1, 0.4, 0.42, 0.11, 0.35, 0.31, 1, 0)`).run();
+  const [p] = jury.predictions({ now: 2 });
+  assert.equal(p.ragu, 0);
+  assert.equal(p.buy, 0);
 });
 
 test('model ditolak kalau fitur atau hitungan berbeda', () => {

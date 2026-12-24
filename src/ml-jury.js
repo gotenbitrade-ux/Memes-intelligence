@@ -10,6 +10,9 @@ import { KINDS, createMlData, mlLabel } from './ml-data.js';
 export const WEIGHTS = { lgbm: 0.5, rf: 0.3, lr: 0.2 };
 export const BUY_PROB = 0.6; // gabungan >= 60% dan tidak ragu = "akan beli" (kalau nanti diaktifkan)
 export const RAGU_SPREAD = 0.3; // selisih peluang antar juri >= 30 poin = ragu
+// Ragu hanya dihitung di dekat ambang beli (gabungan >= 45%). Di bawah itu juri sepakat menolak,
+// walau angkanya berselisih jauh (mis. regresi logistik 0% dan Random Forest 35%): itu "tolak", bukan ragu.
+export const RAGU_ZONE = BUY_PROB - 0.15;
 export const TARGET_ROWS = [400, 500];
 
 const sigmoid = (x) => 1 / (1 + Math.exp(-x));
@@ -55,15 +58,22 @@ export function predict(model, x) {
     }, model.lr.intercept);
     out.lr = sigmoid(z);
   }
-  const keys = Object.keys(WEIGHTS).filter((k) => isNum(out[k]));
+  const d = decide(out);
+  return d ? { ...out, ...d } : null;
+}
+
+// Keputusan dari peluang tiap juri: gabungan berbobot, ragu, akan beli.
+// Dipakai saat menilai dan saat membaca penilaian lama, supaya semua baris memakai aturan yang sama.
+export function decide(p) {
+  const keys = Object.keys(WEIGHTS).filter((k) => isNum(p[k]));
   if (!keys.length) return null;
   const w = keys.reduce((s, k) => s + WEIGHTS[k], 0);
-  const combo = keys.reduce((s, k) => s + WEIGHTS[k] * out[k], 0) / w;
-  const ps = keys.map((k) => out[k]);
+  const combo = keys.reduce((s, k) => s + WEIGHTS[k] * p[k], 0) / w;
+  const ps = keys.map((k) => p[k]);
   const spread = Math.max(...ps) - Math.min(...ps);
-  const sides = new Set(ps.map((p) => p >= 0.5));
-  const ragu = keys.length > 1 && (spread >= RAGU_SPREAD || sides.size > 1);
-  return { ...out, combo, spread, ragu, buy: combo >= BUY_PROB && !ragu };
+  const sides = new Set(ps.map((x) => x >= 0.5));
+  const ragu = keys.length > 1 && combo >= RAGU_ZONE && (spread >= RAGU_SPREAD || sides.size > 1);
+  return { combo, spread, ragu, buy: combo >= BUY_PROB && !ragu };
 }
 
 // Model baru wajib lolos pemeriksaan: fitur sama, dan hitungan web sama dengan hitungan Python
@@ -139,7 +149,7 @@ export function createMlJury(db) {
     saveModel(model, now = Date.now()) {
       const err = checkModel(model);
       if (err) return { error: err };
-      const meta = { holdout: model.holdout || null, holdout_sinyal: model.holdout_sinyal || null, rows_sinyal: model.rows_sinyal ?? null, versions: model.versions || null, trained_at: model.trained_at || null, label: model.label || null };
+      const meta = { holdout: model.holdout || null, holdout_sinyal: model.holdout_sinyal || null, rows_sinyal: model.rows_sinyal ?? null, signal_weight: model.signal_weight ?? null, versions: model.versions || null, trained_at: model.trained_at || null, label: model.label || null };
       const id = Number(db.prepare('INSERT INTO ml_models (created_at, trained_rows, positives, meta_json, model_json) VALUES (?, ?, ?, ?, ?)')
         .run(now, model.rows || 0, model.positives || 0, JSON.stringify(meta), JSON.stringify(model)).lastInsertRowid);
       // Simpan 30 versi terakhir saja (penilaian lama tetap tercatat dengan nomor versinya)
@@ -171,7 +181,11 @@ export function createMlJury(db) {
     predictions({ limit = 200, now = Date.now(), kind = 'sinyal' } = {}) {
       return db.prepare(`SELECT p.*, s.mcap, s.sampled_at, s.tp50_at, s.sl30_at, s.rug5k_at, s.rugged_at, s.peak_mcap, s.low_mcap
           FROM ${PRED[kind]} p LEFT JOIN ${KINDS[kind]} s ON s.mint = p.mint ORDER BY p.at DESC LIMIT ?`).all(limit)
-        .map((r) => ({ ...r, label: r.sampled_at ? mlLabel(r, now) : 'open', max_mult: r.mcap ? r.peak_mcap / r.mcap : null }));
+        .map((r) => {
+          // Aturan ragu/beli dihitung ulang dari peluang yang tersimpan (penilaian lama ikut aturan terbaru; peluangnya tidak berubah)
+          const d = decide({ lgbm: r.p_lgbm, rf: r.p_rf, lr: r.p_lr });
+          return { ...r, ragu: d?.ragu ? 1 : 0, buy: d?.buy ? 1 : 0, label: r.sampled_at ? mlLabel(r, now) : 'open', max_mult: r.mcap ? r.peak_mcap / r.mcap : null };
+        });
     },
     // Skor sementara: hanya penilaian yang hasilnya sudah jelas
     score(now = Date.now(), kind = 'sinyal') {

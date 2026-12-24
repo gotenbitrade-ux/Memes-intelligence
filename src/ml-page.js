@@ -1,7 +1,7 @@
 // Halaman 3 JURI (/juri): LightGBM, Random Forest, regresi logistik dalam MODE BAYANGAN.
 // Mereka menilai tiap koin baru, tapi belum dipakai: tidak membeli dan tidak mengubah label.
 // Teks dari koin (simbol) ditulis pembuat koin, jadi selalu di-escape.
-import { WEIGHTS, BUY_PROB, RAGU_SPREAD, TARGET_ROWS } from './ml-jury.js';
+import { WEIGHTS, BUY_PROB, RAGU_SPREAD, RAGU_ZONE, TARGET_ROWS } from './ml-jury.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const pct = (x) => (x == null ? '–' : Math.round(x * 100) + '%');
@@ -50,7 +50,7 @@ export function juriHtml({ data, market = null, model, score, scoreMarket = null
   const progress = Math.min(100, Math.round((labeled / goal) * 100));
   const h = model?.holdout || null;
   const ho = h && h.n
-    ? `<p class="note">Uji model terakhir di ${h.n} koin terbaru yang disisihkan (tidak ikut dilatih): ${['lgbm', 'rf', 'lr', 'combo'].filter((k) => h[k]).map((k) => `${NAMES[k]} ${pct(h[k].acc)}`).join(' · ')}. Angka ini kecil sampelnya, jadi masih goyang.</p>${model.holdout_sinyal?.n ? `<p class="note">Khusus ${model.holdout_sinyal.n} koin bersinyal di bagian uji: ${['lgbm', 'rf', 'lr', 'combo'].filter((k) => model.holdout_sinyal[k]).map((k) => `${NAMES[k]} ${pct(model.holdout_sinyal[k].acc)}`).join(' · ')}.</p>` : ''}`
+    ? `<p class="note">Uji model terakhir di ${h.n} koin terbaru yang disisihkan (tidak ikut dilatih): ${['lgbm', 'rf', 'lr', 'combo'].filter((k) => h[k]).map((k) => `${NAMES[k]} ${pct(h[k].acc)}`).join(' · ')}. Angka ini kecil sampelnya, jadi masih goyang.${model.signal_weight ? ` Saat latihan, satu catatan koin bersinyal dihitung ${String(Math.round(model.signal_weight * 10) / 10).replace('.', ',')} kali, supaya tidak tenggelam oleh foto semua koin lulus.` : ''}</p>${model.holdout_sinyal?.n ? `<p class="note">Khusus ${model.holdout_sinyal.n} koin bersinyal di bagian uji: ${['lgbm', 'rf', 'lr', 'combo'].filter((k) => model.holdout_sinyal[k]).map((k) => `${NAMES[k]} ${pct(model.holdout_sinyal[k].acc)}`).join(' · ')}.</p>` : ''}`
     : '';
   const modelLine = model
     ? `<div class="mini"><div><span>Versi model</span><b>#${model.id}</b></div><div><span>Dilatih</span><b>${when(model.created_at)} WIB</b></div><div><span>Dari data</span><b>${model.trained_rows}</b> <small class="d">${model.positives} kena TP</small></div></div>${ho}`
@@ -111,7 +111,7 @@ ${scoreMarket ? `<section>
 <section>
   <h2>🪙 Nilai bayangan koin bersinyal <small>peluang kena TP +50% sebelum SL -30% dalam 24 jam</small></h2>
   ${predRows(preds)}
-  <p class="note">Gabungan = LightGBM ${pct(WEIGHTS.lgbm)} + Random Forest ${pct(WEIGHTS.rf)} + regresi logistik ${pct(WEIGHTS.lr)}. <span class="pill y">ragu</span> = juri tidak sepakat (ada yang di atas dan di bawah 50%, atau selisihnya ≥ ${pct(RAGU_SPREAD)}).</p>
+  <p class="note">Gabungan = LightGBM ${pct(WEIGHTS.lgbm)} + Random Forest ${pct(WEIGHTS.rf)} + regresi logistik ${pct(WEIGHTS.lr)}. <span class="pill y">ragu</span> = gabungan sudah ${pct(RAGU_ZONE)} atau lebih (dekat ambang beli ${pct(BUY_PROB)}), tapi juri tidak sepakat (ada yang di atas dan di bawah 50%, atau selisihnya ≥ ${pct(RAGU_SPREAD)}). Di bawah ${pct(RAGU_ZONE)} juri dianggap sepakat menolak.</p>
 </section>
 
 <section>
