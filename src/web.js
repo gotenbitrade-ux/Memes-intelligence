@@ -17,7 +17,7 @@ import { createHaikuPaper } from './haiku-paper.js';
 import { createLivePrice, MAX_MANY } from './live-price.js';
 import { createMlData, TP_MULT, SL_MULT, RUG_MCAP, LABEL_WINDOW_MS } from './ml-data.js';
 import { createMlJury, TARGET_ROWS } from './ml-jury.js';
-import { briefText, ALL_PARTS } from './brief.js';
+import { briefText, briefHtml, ALL_PARTS } from './brief.js';
 import { juriHtml } from './ml-page.js';
 import { officeData } from './office-data.js';
 import { FEATURE_NAMES, FEATURE_VERSION, toFeatures } from './ml-features.js';
@@ -131,6 +131,13 @@ createServer(async (req, res) => {
         const text = briefText(briefData(), url.searchParams.get('bagian') || 'semua');
         res.writeHead(text ? 200 : 400, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
         return res.end(text || `Bagian tidak dikenal. Pilihan: semua, ngobrol, ${ALL_PARTS.join(', ')}.\n`);
+      }
+      if (url.pathname === '/ringkasan' || url.pathname === '/ringkasan/') {
+        // Isi yang sama dalam HTML tanpa JavaScript, plus koin yang sedang bersinyal (untuk AI pembaca web di HP)
+        await refreshOpenPositions();
+        const page = briefHtml({ ...briefData(), live: store.listCoins({ view: 'live', limit: 50, maxAgeMs: config.keepWatchingMs }) });
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+        return res.end(page);
       }
       if (url.pathname === '/juri') {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });

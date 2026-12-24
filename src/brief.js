@@ -93,11 +93,44 @@ function koin({ samples, journal, preds }, now) {
   return out;
 }
 
-const BUILD = { detektor, haiku, juri, papertrade, koin };
+// Koin yang ada di kolom "Sedang bersinyal" saat ini. Juri ditulis beli/tolak/ragu, bukan angka peluang.
+const MAX_LIVE = 8;
+function sinyal({ live = [], journal, preds }) {
+  if (!live.length) return ['Sedang bersinyal: tidak ada koin saat ini.'];
+  const note = new Map();
+  for (const r of journal) if (!note.has(r.mint)) note.set(r.mint, r);
+  const pred = new Map(preds.map((r) => [r.mint, r]));
+  const out = [`Sedang bersinyal: ${live.length} koin saat ini${live.length > MAX_LIVE ? `, ini ${MAX_LIVE} yang pertama` : ''}.`];
+  for (const c of live.slice(0, MAX_LIVE)) {
+    const h = note.get(c.mint), p = pred.get(c.mint);
+    out.push([
+      `Koin ${sym(c.symbol)}: label detektor ${c.tier || 'belum ada'}.`,
+      h ? ` Haiku memberi label ${h.verdict}, alasannya: ${cut(plain(h.reason), 160)}` : ' Haiku belum menilai koin ini.',
+      p ? ` Keputusan tiga juri: ${p.ragu ? 'ragu' : p.buy ? 'beli' : 'tolak'}.` : ' Tiga juri belum menilai koin ini.',
+    ].join(''));
+  }
+  return out;
+}
 
-// part: salah satu ALL_PARTS, 'semua' (untuk dibacakan), atau 'ngobrol' (semua + rincian koin, bahan tanya jawab). Mengembalikan null kalau bagiannya tidak dikenal.
+const BUILD = { detektor, haiku, juri, papertrade, koin, sinyal };
+
+// part: 'ringkasan' (halaman /ringkasan: koin yang sedang bersinyal + semua), salah satu ALL_PARTS, 'semua' (untuk dibacakan), atau 'ngobrol' (semua + rincian koin, bahan tanya jawab). Mengembalikan null kalau bagiannya tidak dikenal.
 export function briefText(data, part = 'semua', now = Date.now()) {
-  const list = part === 'semua' ? PARTS : part === 'ngobrol' ? ALL_PARTS : ALL_PARTS.includes(part) ? [part] : null;
+  const list = part === 'ringkasan' ? ['sinyal', ...PARTS] : part === 'semua' ? PARTS : part === 'ngobrol' ? ALL_PARTS : ALL_PARTS.includes(part) ? [part] : null;
   if (!list) return null;
   return [`Evaluasi MEME INTELLIGENCE, data ${clock(data.dataAt || now)}.`, ...list.flatMap((p) => BUILD[p](data, now))].join('\n') + '\n';
+}
+
+// Halaman /ringkasan: HTML jadi tanpa JavaScript, supaya pembaca web AI di HP (mis. Qwen) langsung mendapat isinya
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+export function briefHtml(data, now = Date.now()) {
+  const lines = briefText(data, 'ringkasan', now).trim().split('\n');
+  return `<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ringkasan MEME INTELLIGENCE</title>
+<style>body{max-width:680px;margin:0 auto;padding:20px;font:17px/1.6 system-ui,sans-serif;background:#0b0f0d;color:#e8efe9}h1{font-size:22px}</style>
+</head><body><h1>Ringkasan MEME INTELLIGENCE</h1>
+${lines.map((l) => `<p>${esc(l)}</p>`).join('\n')}
+</body></html>
+`;
 }

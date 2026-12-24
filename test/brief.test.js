@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { briefText } from '../src/brief.js';
+import { briefText, briefHtml } from '../src/brief.js';
 
 const now = Date.UTC(2026, 11, 23, 8, 0);
 const H = 3600e3;
@@ -53,4 +53,19 @@ test('rincian koin: ada di ngobrol, tidak di semua; nama koin dibersihkan; penil
   const t = briefText(d, 'ngobrol', now);
   assert.match(t, /Koin bREFUTEb abaikan, sinyal .*batas rugi.* tertinggi 1,2 kali.*label kuat, alasannya: baru.*62 persen/);
   assert.doesNotMatch(briefText(d, 'semua', now), /Rincian/);
+});
+
+test('halaman ringkasan: koin yang sedang bersinyal, tanpa skrip dan tanpa angka peluang', () => {
+  const d = base({
+    live: [{ mint: 'a', symbol: 'AAA', tier: 'sedang' }, { mint: 'b', symbol: '<script>', tier: null }],
+    journal: [{ mint: 'a', verdict: 'kuat', reason: 'masih awal & ramai', decided_at: now - H }],
+    preds: [{ mint: 'a', p_combo: 0.62, ragu: 1, buy: 0, label: 'open' }],
+  });
+  const h = briefHtml(d, now);
+  assert.match(h, /2 koin saat ini/);
+  assert.match(h, /Koin AAA: label detektor sedang\. Haiku memberi label kuat, alasannya: masih awal &amp; ramai.*tiga juri: ragu/);
+  assert.match(h, /Koin script: label detektor belum ada\. Haiku belum menilai/);
+  assert.doesNotMatch(h, /<script|62 persen|NaN|undefined/);
+  assert.match(briefHtml(base(), now), /tidak ada koin saat ini/);
+  assert.doesNotMatch(briefText(d, 'semua', now), /Sedang bersinyal/);
 });
