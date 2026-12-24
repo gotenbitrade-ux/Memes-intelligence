@@ -62,9 +62,21 @@ def http(url, data=None, token=None, timeout=120):
         return json.loads(e.read().decode() or "{}") | {"http_status": e.code}
 
 
+MARKET_MIN_MCAP, MARKET_MAX_MCAP = 3000, 10e6
+
+
+def excluded(r):
+    if r.get("excluded"):
+        return True
+    mc = r.get("mcap")
+    return mc is not None and (mc < MARKET_MIN_MCAP or mc > MARKET_MAX_MCAP)
+
+
 def dataset(d):
     # sampel = koin bersinyal (data lengkap), sampel_lulus = foto data pasar semua koin lulus (fitur dari_sinyal membedakan)
-    allrows = list(d["sampel"]) + list(d.get("sampel_lulus") or [])
+    # Foto koin lulus yang sudah mati saat difoto (MC < $3K) atau MC janggal (> $10 juta) tidak ikut dilatih
+    lulus = [r for r in (d.get("sampel_lulus") or []) if not excluded(r)]
+    allrows = list(d["sampel"]) + lulus
     rows = [r for r in allrows if r.get("label") in ("tp", "sl", "none")]
     rows.sort(key=lambda r: r["sampled_at"])
     X = np.array([[np.nan if v is None else float(v) for v in r["features"]] for r in rows], dtype=float).reshape(len(rows), len(d["feature_names"]))

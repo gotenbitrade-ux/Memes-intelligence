@@ -37,12 +37,12 @@ function predRows(preds) {
   return `<div class="scroll"><table><tr><th>Koin</th><th>Dinilai</th><th>MC</th><th>LGBM</th><th>RF</th><th>LogReg</th><th>Gabungan</th><th>Hasil</th></tr>
   ${preds.map((r) => {
     const [t, c] = OUT[r.label] || OUT.open;
-    const tag = r.ragu ? ' <span class="pill y">ragu</span>' : r.buy ? ' <span class="pill g">akan beli</span>' : '';
+    const tag = (r.ragu ? ' <span class="pill y">ragu</span>' : r.buy ? ' <span class="pill g">akan beli</span>' : '') + (r.excluded ? ` <span class="pill d" title="tidak dipakai untuk latihan dan skor">disaring: ${esc(r.excluded)}</span>` : '');
     return `<tr><td><a href="https://pump.fun/coin/${esc(r.mint)}" target="_blank" rel="noopener">${esc(r.symbol || r.mint.slice(0, 6))}</a></td><td>${when(r.at)}</td><td>${r.mcap ? usd(r.mcap) : '–'}</td>${cell(r.p_lgbm)}${cell(r.p_rf)}${cell(r.p_lr)}<td><b>${pct(r.p_combo)}</b>${tag}</td><td class="${c}">${t}${r.max_mult ? ` <small class="d">${r.max_mult.toFixed(2)}x</small>` : ''}</td></tr>`;
   }).join('')}</table></div>`;
 }
 
-export function juriHtml({ data, market = null, model, score, scoreMarket = null, preds, predsMarket = [] }) {
+export function juriHtml({ data, market = null, model, score, scoreMarket = null, scoreMarketAll = null, preds, predsMarket = [] }) {
   const labeledSig = data.tp + data.sl + data.none;
   const labeledMkt = market ? market.tp + market.sl + market.none : 0;
   const labeled = labeledSig + labeledMkt;
@@ -103,9 +103,9 @@ export function juriHtml({ data, market = null, model, score, scoreMarket = null
   ${scoreTiles(score)}
 </section>
 ${scoreMarket ? `<section>
-  <h2>📊 Skor sementara: semua koin lulus <small>data pasar saja</small></h2>
+  <h2>📊 Skor sementara: koin lulus yang masih hidup <small>data pasar saja</small></h2>
   ${scoreTiles(scoreMarket)}
-  <p class="note">Skor ini dipisah karena koin lulus kebanyakan gagal, jadi menebak "gagal" saja sudah sering benar. Yang paling penting tetap skor koin bersinyal di atas.</p>
+  <p class="note">Hanya koin lulus yang MC-nya $3K sampai $10 juta saat difoto. ${scoreMarket.excluded ? `<b>${scoreMarket.excluded}</b> foto lain disaring: sudah mati saat difoto (MC di bawah $3K, hampir pasti gagal sehingga terlalu gampang ditebak) atau MC janggal di atas $10 juta. Foto itu tetap dicatat, tapi tidak dipakai untuk latihan dan skor.` : ''}${scoreMarketAll?.combo?.n ? ` Kalau semua foto ikut dihitung, gabungan benar ${pct(scoreMarketAll.combo.acc)} dan tebak "selalu gagal" ${pct(scoreMarketAll.base == null ? null : 1 - scoreMarketAll.base)}.` : ''} Yang paling penting tetap skor koin bersinyal di atas.</p>
 </section>` : ''}
 
 <section>

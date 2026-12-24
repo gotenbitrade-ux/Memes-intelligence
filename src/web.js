@@ -15,7 +15,7 @@ import { setLessonStatus } from './haiku.js';
 import { attachInfo } from './project-info.js';
 import { createHaikuPaper } from './haiku-paper.js';
 import { createLivePrice, MAX_MANY } from './live-price.js';
-import { createMlData, TP_MULT, SL_MULT, RUG_MCAP, LABEL_WINDOW_MS } from './ml-data.js';
+import { createMlData, marketExcluded, TP_MULT, SL_MULT, RUG_MCAP, LABEL_WINDOW_MS } from './ml-data.js';
 import { createMlJury, TARGET_ROWS } from './ml-jury.js';
 import { briefText, briefHtml, ALL_PARTS } from './brief.js';
 import { juriHtml } from './ml-page.js';
@@ -141,7 +141,7 @@ createServer(async (req, res) => {
       }
       if (url.pathname === '/juri') {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
-        return res.end(juriHtml({ data: mlData.stats(), market: mlMarket.stats(), model: mlJury.current(), score: mlJury.score(), scoreMarket: mlJury.score(Date.now(), 'lulus'), preds: mlJury.predictions({ limit: 100 }), predsMarket: mlJury.predictions({ limit: 100, kind: 'lulus' }) }));
+        return res.end(juriHtml({ data: mlData.stats(), market: mlMarket.stats(), model: mlJury.current(), score: mlJury.score(), scoreMarket: mlJury.score(Date.now(), 'lulus'), scoreMarketAll: mlJury.score(Date.now(), 'lulus', { all: true }), preds: mlJury.predictions({ limit: 100 }), predsMarket: mlJury.predictions({ limit: 100, kind: 'lulus' }) }));
       }
       if (url.pathname === '/api/kantor') return json(res, officeView());
       if (url.pathname === '/kantor') {
@@ -305,7 +305,8 @@ function exportData() {
 // Data latih juri ML. Label utama: 'tp' kalau MC naik +50% lebih dulu daripada turun -30% / rug (24 jam).
 // market: ikutkan foto data pasar semua koin lulus (tanpa payload, hanya angka fitur) supaya unduhan tetap kecil.
 function mlExport({ market = true } = {}) {
-  const lean = ({ payload, ...r }) => ({ ...r, features: toFeatures(payload, 'lulus') });
+  // excluded: foto yang tidak dipakai untuk latihan (mati saat difoto / MC janggal); pelatih melewatinya
+  const lean = ({ payload, ...r }) => ({ ...r, excluded: marketExcluded(r.mcap), features: toFeatures(payload, 'lulus') });
   return {
     format: 'meme-intelligence-ml/2',
     exported_at: new Date().toISOString(),

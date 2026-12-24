@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { predict, checkModel, createMlJury, decide } from '../src/ml-jury.js';
-import { createMlData } from '../src/ml-data.js';
+import { createMlData, marketExcluded } from '../src/ml-data.js';
 import { FEATURE_NAMES, FEATURE_VERSION, toFeatures, marketPayload } from '../src/ml-features.js';
 import { juriHtml } from '../src/ml-page.js';
 
@@ -126,8 +126,39 @@ test('semua koin lulus: foto data pasar umur 20-25 menit, dinilai dan diskor ter
   assert.equal(mkt.wants(old, now), false);
   const html = juriHtml({ data: sig.stats(now), market: mkt.stats(now + 120000), model: jury.current(), score: jury.score(now),
     scoreMarket: jury.score(now + 120000, 'lulus'), preds: [], predsMarket: jury.predictions({ kind: 'lulus', now: now + 120000 }) });
-  assert.match(html, /Semua koin lulus/);
+  assert.match(html, /semua koin lulus/i);
   assert.match(html, /SL \/ rug/);
+});
+
+test('koin lulus yang mati saat difoto atau MC janggal disaring dari skor, tetap dicatat', () => {
+  assert.equal(marketExcluded(1200), 'mati saat difoto');
+  assert.equal(marketExcluded(1), 'mati saat difoto');
+  assert.equal(marketExcluded(29000), null);
+  assert.equal(marketExcluded(775e6), 'MC janggal');
+  const db = new DatabaseSync(':memory:');
+  const mkt = createMlData(db, { kind: 'lulus' });
+  const jury = createMlJury(db);
+  jury.saveModel(model());
+  const now = Date.now();
+  const coin = (mint, mc) => ({ mint, symbol: mint, marketCapUsd: mc, graduatedAt: now - 22 * 60000, liquidityUsd: 15000, signalAt: now });
+  for (const [m, mc] of [['Dead', 1200], ['Live', 40000], ['Odd', 500e6]]) {
+    const c = coin(m, mc);
+    const payload = marketPayload(c);
+    assert.equal(mkt.record(c, payload, now), true);
+    assert.ok(jury.judge(m, m, payload, now, 'lulus'));
+    mkt.track(m, mc * 0.6, false, now + 60000); // SL -30%
+  }
+  const s = jury.score(now + 120000, 'lulus');
+  assert.equal(s.graded, 1);
+  assert.equal(s.excluded, 2);
+  assert.equal(jury.score(now + 120000, 'lulus', { all: true }).graded, 3);
+  const preds = jury.predictions({ kind: 'lulus', now: now + 120000 });
+  assert.equal(preds.find((r) => r.mint === 'Dead').excluded, 'mati saat difoto');
+  assert.equal(preds.find((r) => r.mint === 'Live').excluded, null);
+  const html = juriHtml({ data: createMlData(db).stats(now), market: mkt.stats(now + 120000), model: jury.current(), score: jury.score(now),
+    scoreMarket: s, scoreMarketAll: jury.score(now + 120000, 'lulus', { all: true }), preds: [], predsMarket: preds });
+  assert.match(html, /koin lulus yang masih hidup/);
+  assert.match(html, /disaring: mati saat difoto/);
 });
 
 test('fitur: nilai kosong tetap kosong, rasio dihitung', () => {

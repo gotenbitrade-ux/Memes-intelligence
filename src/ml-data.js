@@ -17,6 +17,16 @@ export const FRESH_MS = 3 * 60e3; // sinyal dianggap baru selama 3 menit
 export const MARKET_AGE_MIN = 20;
 export const MARKET_AGE_MAX = 25;
 export const KINDS = { sinyal: 'ml_samples', lulus: 'ml_market' };
+// Foto koin lulus yang tidak dipakai untuk latihan dan skor 3 juri (tetap dicatat):
+// MC < $3K saat difoto = sudah mati/rug sebelum dinilai (tebakan "gagal" yang terlalu gampang),
+// MC > $10 juta di umur 20 menit = data janggal (kemungkinan bukan koin pump biasa atau harga salah baca).
+export const MARKET_MIN_MCAP = 3000;
+export const MARKET_MAX_MCAP = 10e6;
+export function marketExcluded(mcap) {
+  if (!(mcap >= MARKET_MIN_MCAP)) return 'mati saat difoto';
+  if (mcap > MARKET_MAX_MCAP) return 'MC janggal';
+  return null;
+}
 
 // Hasil satu sampel dari jam-jam batas yang tercatat.
 // label: 'tp' (TP +50% lebih dulu), 'sl' (SL -30% atau rug lebih dulu), 'none' (24 jam tanpa keduanya),

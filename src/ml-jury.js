@@ -5,7 +5,7 @@
 //   lalu dicocokkan dengan hasil 24 jam. Penilaian dibuat SEBELUM hasilnya diketahui, jadi skornya jujur.
 // - BELUM DIPAKAI: tidak membeli, tidak mengubah label detektor/Haiku, tidak mengirim Telegram.
 import { FEATURE_NAMES, FEATURE_VERSION, toFeatures } from './ml-features.js';
-import { KINDS, createMlData, mlLabel } from './ml-data.js';
+import { KINDS, createMlData, mlLabel, marketExcluded } from './ml-data.js';
 
 export const WEIGHTS = { lgbm: 0.5, rf: 0.3, lr: 0.2 };
 export const BUY_PROB = 0.6; // gabungan >= 60% dan tidak ragu = "akan beli" (kalau nanti diaktifkan)
@@ -184,12 +184,15 @@ export function createMlJury(db) {
         .map((r) => {
           // Aturan ragu/beli dihitung ulang dari peluang yang tersimpan (penilaian lama ikut aturan terbaru; peluangnya tidak berubah)
           const d = decide({ lgbm: r.p_lgbm, rf: r.p_rf, lr: r.p_lr });
-          return { ...r, ragu: d?.ragu ? 1 : 0, buy: d?.buy ? 1 : 0, label: r.sampled_at ? mlLabel(r, now) : 'open', max_mult: r.mcap ? r.peak_mcap / r.mcap : null };
+          const excluded = kind === 'lulus' && r.mcap != null ? marketExcluded(r.mcap) : null;
+          return { ...r, excluded, ragu: d?.ragu ? 1 : 0, buy: d?.buy ? 1 : 0, label: r.sampled_at ? mlLabel(r, now) : 'open', max_mult: r.mcap ? r.peak_mcap / r.mcap : null };
         });
     },
     // Skor sementara: hanya penilaian yang hasilnya sudah jelas
-    score(now = Date.now(), kind = 'sinyal') {
-      const rows = this.predictions({ limit: 100000, now, kind }).filter((r) => r.label !== 'open');
+    // Untuk koin lulus, foto yang tersaring (mati saat difoto / MC janggal) tidak dihitung kecuali all = true.
+    score(now = Date.now(), kind = 'sinyal', { all = false } = {}) {
+      const graded = this.predictions({ limit: 100000, now, kind }).filter((r) => r.label !== 'open');
+      const rows = all ? graded : graded.filter((r) => !r.excluded);
       const one = (k) => {
         const list = rows.filter((r) => isNum(r[k]));
         const right = list.filter((r) => (r[k] >= 0.5) === (r.label === 'tp')).length;
@@ -203,6 +206,7 @@ export function createMlJury(db) {
         lgbm: one('p_lgbm'), rf: one('p_rf'), lr: one('p_lr'), combo: one('p_combo'),
         buys: { n: buys.length, tp: buys.filter((r) => r.label === 'tp').length },
         ragu: rows.filter((r) => r.ragu).length,
+        excluded: graded.length - rows.length,
       };
     },
   };
