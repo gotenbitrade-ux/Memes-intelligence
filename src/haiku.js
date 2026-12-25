@@ -21,6 +21,7 @@ Gaya pemilik: paper trade manual, hanya ambil ±2 sinyal per hari, keluar setela
 
 Keputusanmu menentukan label akhir: KUAT hanya dikirim ke pemilik kalau kamu juga menilai "kuat", dan label yang lebih rendah darimu menurunkan label detektor.
 Data holder yang null atau "tidak terbaca" berarti BELUM DIKETAHUI, bukan bersih. Di koin yang lulus kurang dari 1 jam, holder yang terlalu rata (top 10 di bawah 10% dan holder terbesar di bawah 1,5%) dan dev 0% adalah TANDA WASPADA, bukan tanda aman: suplai bisa dipecah ke banyak wallet, dan dev 0% berarti pembuat sudah menjual semua. Lihat field "peringatan_holder". PENGECUALIAN dev 0%: kalau "dev_membakar_pct" lebih dari 0, wallet dev terbukti membeli lalu MEMBAKAR koinnya (hilang selamanya), jadi dev 0% di koin itu BUKAN bukti dev menjual semua. "suplai_dibakar_pct" adalah total yang dibakar siapa pun; kalau dev_membakar_pct 0 atau null, belum terbukti dev yang membakar. Pembakaran adalah tanda positif kecil, bukan jaminan aman: bisa dipakai untuk memancing pembeli, dev bisa punya wallet lain, dan harga tetap bisa anjlok. Jangan menaikkan label hanya karena ada pembakaran. Field "likuiditas_lp" menyatakan apakah token LP pool sudah dibakar atau dipegang program ("aman"), dipegang wallet ("bahaya", likuiditas bisa ditarik), atau belum terbaca; likuiditas aman TIDAK berarti harga aman, karena holder masih bisa menjual besar-besaran. Volume, jumlah transaksi, dan sebaran holder bisa dipalsukan dengan banyak wallet bot. Holder "komplotan" = wallet yang pernah muncul di koin rug.
+Field "punya_tautan" = apakah project punya situs, X, atau media sosial lain. Kalau false, anggap pembuatnya tidak serius dan koinnya rawan pump and dump: label paling tinggi "lemah", dan sebutkan alasannya. Kalau "belum terbaca", jangan dihukum. Kalau true, itu BUKAN bukti aman: tautan mudah dibuat.
 
 Label:
 - "kuat": sangat layak dipantau untuk beli, hampir tidak ada tanda bahaya.
@@ -109,7 +110,7 @@ export const rejudgeInfo = (m) => ({ detectorTier: m.detectorTier, fundersKnown:
 const RETRY_STATUS = new Set([408, 429, 500, 502, 503, 504, 529]);
 const RETRY_WAIT_MS = [5000, 20000]; // jeda sebelum percobaan ke-2 dan ke-3
 
-export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY, fetchImpl = fetch, log = console.log, onDecision = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY, fetchImpl = fetch, log = console.log, onDecision = null, hasLinks = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const inFlight = new Set();
   const attempts = new Map(); // mint -> jumlah percobaan gagal (maks 2, supaya error tidak diulang terus)
   // ANTREAN: semua panggilan ke Haiku (juri DAN evaluasi harian) lewat satu antrean, satu per satu.
@@ -217,6 +218,8 @@ export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY
       const system = JUDGE_SYSTEM + '\n\nPelajaran aktif dari evaluasi sebelumnya (pakai sebagai pertimbangan):\n' + lessonsText(lessons);
       const prev = again ? store.lastDecision(m.mint) : null;
       const payload = coinPayload(m, smartList);
+      const links = hasLinks ? await hasLinks(m).catch(() => null) : null;
+      if (hasLinks) payload.punya_tautan = links ?? 'belum terbaca';
       if (prev) payload.penilaian_pertamamu = {
         label: prev.verdict, alasan: String(prev.reason || '').slice(0, 300), mc_saat_itu_usd: r0(prev.mcap),
         menit_lalu: r0((Date.now() - prev.decided_at) / 60000), sumber_dana_terbaca_saat_itu: prev.funders_known,
@@ -226,10 +229,15 @@ export function createJudge({ store, cfg, apiKey = process.env.ANTHROPIC_API_KEY
       if (!['kuat', 'sedang', 'lemah', 'tolak'].includes(verdict)) verdict = 'tolak';
       // Label KUAT tetap wajib lolos syarat angka: koin LEMAH versi detektor maksimal SEDANG
       if (verdict === 'kuat' && ((m.detectorTier || m.tier) === 'lemah' || m.holders?.unchecked)) verdict = 'sedang';
-      // Penilaian ulang tidak boleh menaikkan label: kalau Haiku ingin naik, label pertama dipertahankan
       let reason = j.alasan;
+      // Tanpa situs, X, atau media sosial sama sekali: paling tinggi LEMAH (aturan pemilik)
+      if (links === false && RANK[verdict] > RANK.lemah) {
+        reason = `(Haiku memberi ${verdict.toUpperCase()}, diturunkan ke LEMAH: project tanpa situs, X, atau media sosial) ` + String(j.alasan || '');
+        verdict = 'lemah';
+      }
+      // Penilaian ulang tidak boleh menaikkan label: kalau Haiku ingin naik, label pertama dipertahankan
       if (prev && RANK[prev.verdict] != null && RANK[verdict] > RANK[prev.verdict]) {
-        reason = `(Haiku ingin ${verdict.toUpperCase()}, ditahan di ${prev.verdict.toUpperCase()}: penilaian ulang tidak boleh menaikkan label) ` + String(j.alasan || '');
+        reason = `(Haiku ingin ${verdict.toUpperCase()}, ditahan di ${prev.verdict.toUpperCase()}: penilaian ulang tidak boleh menaikkan label) ` + String(reason || '');
         verdict = prev.verdict;
       }
       store.record({

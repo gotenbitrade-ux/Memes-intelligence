@@ -22,6 +22,7 @@ import { createSmartNotifier } from './smart-notify.js';
 import { createHaikuStore } from './haiku-store.js';
 import { createJudge, rejudgeInfo } from './haiku.js';
 import { createEvalNotifier } from './eval-notify.js';
+import { createLinkCheck } from './links.js';
 import { createProjectInfo } from './project-info.js';
 import { createHaikuPaper } from './haiku-paper.js';
 import { createMlData } from './ml-data.js';
@@ -38,6 +39,7 @@ const haiku = createHaikuStore(store.db, config.haiku);
 const haikuPaper = createHaikuPaper(store.db, config.haiku.paper, config.paper.costPct);
 const judge = createJudge({
   store: haiku, cfg: config.haiku, log: (...a) => console.log(new Date().toISOString(), ...a),
+  hasLinks: createLinkCheck({ rpc: makeRpc() }),
   // Setelah Haiku menilai: masuk paper trade milik Haiku (KUAT/SEDANG), lalu label dikirim ke Telegram
   onDecision: async (m, d) => {
     // Label akhir di web = yang lebih rendah antara detektor dan Haiku
