@@ -299,6 +299,8 @@ function exportData() {
     koin_ditolak_holder_rata: store.screenedLog().map((r) => ({ ...r, outcome: outcome(r), mult: maxMult(r) })),
     pemakaian: all('SELECT * FROM haiku_usage ORDER BY ts'),
     data_latih_ml: mlExport({ market: false }),
+    // Tesis rumor Haiku (kolom "Tentang"), untuk dibandingkan dengan hasil koinnya
+    penjelasan_project: all("SELECT * FROM sqlite_master WHERE type = 'table' AND name = 'project_info'").length ? all('SELECT * FROM project_info ORDER BY at') : [],
   };
 }
 
